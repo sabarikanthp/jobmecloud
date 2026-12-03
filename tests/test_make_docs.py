@@ -310,11 +310,11 @@ def test_invented_headline_is_reverted_with_a_note(data_dir, engine):
     job_id = add_job(engine)
     draft = json.loads(draft_json_for_fixture())
     draft["content"]["headline"] = "Engineering Leader | Quantum Computing Guru"
-    p = FakeProvider(replies=[json.dumps(draft), '{"problems": []}'])
+    p = FakeProvider(replies=[json.dumps(draft), '{"problems": []}', json.dumps(draft)])  # revised once, no better
     r = run(data_dir, engine, job_id, p)
     assert _resume_texts(r.folder)[2] == "Engineering Leader | Data Platforms | Healthcare Technology"
     notes = (r.folder / "notes.md").read_text(encoding="utf-8")
-    assert "Kept your original headline: it used wording that isn't in your resume." in notes
+    assert "Kept your original headline: it used wording that isn't in your resume (" in notes
 
 
 def test_no_mapped_headline_means_an_empty_headline(data_dir, engine):

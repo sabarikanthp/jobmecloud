@@ -7,8 +7,8 @@ from datetime import date, datetime, timezone
 import docx
 
 from docx_fixtures import make_resume_docx
-from fakes import NOW, FakeProvider, add_job, draft_json_for_fixture, setup_profile
-from jobmecloud.applydocs.check import code_check, tone_problems
+from fakes import NOW, FakeProvider, add_job, draft_json_for_fixture, ready_profile, setup_profile
+from jobmecloud.applydocs.check import code_check, headline_problems, tone_problems
 from jobmecloud.applydocs.content import CoverLetter, Draft, TailoredContent, TailoredLine, original_content
 from jobmecloud.applydocs.make_docs import make_docs
 from jobmecloud.applydocs.render import render_plain_cover_letter, render_resume
@@ -260,3 +260,38 @@ def test_make_docs_revises_eager_wording_and_reports_gaps(data_dir, engine):
     assert "still says" in notes                       # the revision did not remove it, so the person is told
     assert "Gaps to check: Five years managing architects." in r.note
     assert role_keys(FIXTURE_READING)                  # the reading was used as stored
+
+
+# ---------------------------------------------------------------- a rejected headline
+
+
+def test_one_unsupported_phrase_does_not_bring_the_old_headline_back():
+    out, notes = check(draft(headline="Enterprise Architecture | Blockchain Guru | Data Platforms"))
+    assert out.content.headline == "Enterprise Architecture | Data Platforms"
+    assert any("Blockchain Guru" in n for n in notes)
+
+
+def test_the_old_headline_returns_when_the_first_phrase_is_unsupported():
+    out, notes = check(draft(headline="Blockchain Guru | Enterprise Architecture | Data Platforms"))
+    assert out.content.headline == ORIGINAL_HEADLINE
+    assert any("Blockchain Guru" in n for n in notes)
+
+
+def test_headline_problems_name_the_phrase_so_the_writer_can_fix_it():
+    problems = headline_problems(draft(headline="Blockchain Guru | Data Platforms"), RESUME,
+                                 SearchProfile(positioning=POSITIONING), ORIGINAL_HEADLINE, SECTIONS)
+    assert len(problems) == 1 and "Blockchain Guru" in problems[0]
+    assert headline_problems(draft(headline="Enterprise Architecture | Data Platforms"), RESUME,
+                             SearchProfile(positioning=POSITIONING), ORIGINAL_HEADLINE, SECTIONS) == []
+
+
+def test_make_docs_asks_for_a_better_headline_and_says_when_one_was_changed(data_dir, engine):
+    ready_profile(data_dir)
+    bad = json.loads(draft_json_for_fixture())
+    bad["content"]["headline"] = "Blockchain Guru | Data Platforms"
+    p = FakeProvider(replies=[json.dumps(bad), '{"problems": []}', json.dumps(bad)])
+    r = make_docs(data_dir, engine, add_job(engine), provider=p, model="m", costs=CostTracker({}, 0),
+                  counter=lambda d: 1, now=NOW)
+    assert len(p.calls) == 3 and "Blockchain Guru" in p.calls[2]["messages"][0]["content"].split("<problems>")[1]
+    assert "Kept your original headline" in r.note and "Blockchain Guru" in r.note
+    assert "1 page, same as your resume. " in r.note

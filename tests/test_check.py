@@ -134,7 +134,7 @@ def test_headline_with_do_not_claim_term_reverts():
 
 def test_headline_with_invented_phrase_reverts():
     assert _headline("Engineering Leader | Blockchain Guru") == (
-        ORIGINAL_HEADLINE, ["Kept your original headline: it used wording that isn't in your resume."])
+        ORIGINAL_HEADLINE, ["Kept your original headline: it used wording that isn't in your resume (\"Blockchain Guru\")."])
 
 
 def test_headline_too_long_reverts():
@@ -168,7 +168,8 @@ def test_headline_fragments_and_new_skills_are_rejected():
                 "Engineering Leader | Scala", "Engineering Leader | R", "Engineering Leader | ead",
                 "Director, Engineering", "Director | Data Platforms"]:
         kept, notes = _kept(bad)
-        assert not kept and notes == ["Kept your original headline: it used wording that isn't in your resume."], bad
+        assert not kept and len(notes) == 1, bad
+        assert notes[0].startswith("Kept your original headline: it used wording that isn't in your resume ("), bad
 
 
 def test_headline_allowed_phrases_are_accepted():

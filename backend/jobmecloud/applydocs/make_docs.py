@@ -13,7 +13,7 @@ from pathlib import Path
 from sqlalchemy.engine import Engine
 from sqlmodel import Session
 
-from jobmecloud.applydocs.check import code_check, tone_problems
+from jobmecloud.applydocs.check import code_check, headline_problems, tone_problems
 from jobmecloud.applydocs.content import Draft, original_content
 from jobmecloud.applydocs.links import contact_index, feedback_links, new_links
 from jobmecloud.applydocs.output import (
@@ -120,7 +120,8 @@ def make_docs(
     check_notes += [p.replace("The cover letter says", "The cover letter still says") for p in tone_problems(draft)]
     links = _links_to_add(inputs, feedback)
     rendered = _render(inputs, draft, counter, today, links)
-    rendered.note = _say_what_happened(rendered.note, links, draft.not_applied, chosen, draft.impact, draft.gaps)
+    rendered.note = _say_what_happened(rendered.note, links, draft.not_applied, chosen, draft.impact, draft.gaps,
+                                       [n for n in check_notes if "headline" in n])
 
     folder, _ = _open_folder(data_dir, inputs.settings, inputs.job, today, now)
     (folder / "resume.docx").write_bytes(rendered.resume)
@@ -210,6 +211,7 @@ def _draft(provider: Provider, model: str, inputs: _Inputs, costs: CostTracker,
     problems = self_check(provider, model, draft=draft, resume=inputs.resume, profile=inputs.profile, costs=costs,
                          headline=inputs.headline, sections=inputs.sections)
     problems += tone_problems(draft)
+    problems += headline_problems(draft, inputs.resume, inputs.profile, inputs.headline, inputs.sections)
     if problems:
         draft = revise(provider, model, draft=draft, problems=problems, feedback=feedback, **common)
     return draft, problems
@@ -277,8 +279,9 @@ def _links_to_add(inputs: _Inputs, feedback: str | None) -> list[str]:
 
 
 def _say_what_happened(note: str, links: list[str], not_applied: list[str], chosen: str | None = None,
-                       impact: str = "", gaps: list[str] | None = None) -> str:
-    parts = [impact.strip(), note]
+                       impact: str = "", gaps: list[str] | None = None,
+                       headline_notes: list[str] | None = None) -> str:
+    parts = [impact.strip(), note, *(headline_notes or [])]
     if chosen:
         parts.append(chosen)
     if links:
@@ -287,7 +290,9 @@ def _say_what_happened(note: str, links: list[str], not_applied: list[str], chos
         parts.append("Couldn't apply: " + "; ".join(n.rstrip(".") for n in not_applied) + ".")
     if gaps:
         parts.append("Gaps to check: " + "; ".join(g.rstrip(".") for g in gaps) + ".")
-    return " ".join(p for p in parts if p)
+    said = [p for p in parts if p]
+    # The page note has no full stop of its own, so add one wherever more follows.
+    return " ".join([*(p if p.endswith((".", "!", "?")) else f"{p}." for p in said[:-1]), *said[-1:]])
 
 
 # ---------------------------------------------------------------- 4. folder and job
