@@ -26,6 +26,8 @@ DEFAULT_SIGN_OFF = "Sincerely,"
 LETTER_LINE_CHARS = 120
 HEADLINE_CHARS = 200
 HEADLINE_SPLIT_RE = re.compile(r"[|·•–—;,/]|\s-\s")
+HEADLINE_SEGMENT_RE = re.compile(r"\s*[|·•]\s*")  # the separate parts of a headline
+UNSUPPORTED = "it used wording that isn't in your resume"
 PHRASE_STRIP = '.,:;!?"\'()[]'
 # A headline phrase with one of these is a title, so it must appear as written somewhere.
 TITLE_WORDS = {"architect", "chief", "cio", "cto", "director", "founder", "head", "lead", "manager", "officer",
@@ -174,21 +176,65 @@ def _headline_problem(text: str, original: str, resume: MasterResume, terms: lis
     vocabulary, source = _vocabulary(resume), _norm(original)
     prose = _prose(resume) + [_norm(line) for line in extra.splitlines() if line.strip()]
     if not all(_phrase_allowed(p, source, vocabulary, prose) for p in _headline_phrases(text)):
-        return "it used wording that isn't in your resume"
+        return UNSUPPORTED
     return None
+
+
+def _bad_segments(headline: str, original: str, resume: MasterResume, terms: list[str],
+                  extra: str) -> list[tuple[str, str]]:
+    """Each part of the headline that cannot be used, with why."""
+    return [(part, reason) for part in HEADLINE_SEGMENT_RE.split(headline) if part
+            and (reason := _headline_problem(part, original, resume, terms, extra))]
 
 
 def _check_headline(headline: str, original: str, resume: MasterResume, terms: list[str],
                     notes: list[str], extra: str = "") -> str:
+    """The drafted headline. Unsupported parts are left out when the first part, which names the role's
+    discipline, and at least one other survive; otherwise the original headline stays."""
     if not original.strip():
         return ""
-    if not headline.strip():
+    headline = headline.strip()
+    if not headline:
         return original
-    reason = _headline_problem(headline.strip(), original, resume, terms, extra)
+    reason = _headline_problem(headline, original, resume, terms, extra)
     if not reason:
-        return headline.strip()
+        return headline
+    parts = [p for p in HEADLINE_SEGMENT_RE.split(headline) if p]
+    bad = _bad_segments(headline, original, resume, terms, extra)
+    dropped = {part for part, _ in bad}
+    kept = [p for p in parts if p not in dropped]
+    if bad and len(kept) >= 2 and parts[0] not in dropped:
+        trimmed = " | ".join(kept)
+        if not _headline_problem(trimmed, original, resume, terms, extra):
+            named = "; ".join(f'"{part}" ({why})' for part, why in bad)
+            notes.append(f"Left out of your headline: {named}.")
+            return trimmed
+    if bad and reason == UNSUPPORTED:
+        reason += " (" + ", ".join(f'"{part}"' for part, _ in bad) + ")"
     notes.append(f"Kept your original headline: {reason}.")
     return original
+
+
+def _extra_sources(profile: SearchProfile, sections: Sections) -> str:
+    """The sources beyond the reading: unrewritten resume lines and the confirmed facts."""
+    return "\n".join([sections.other_text, confirmed_facts(profile.positioning), *sections.highlights,
+                      *sections.competencies])
+
+
+def headline_problems(draft: Draft, resume: MasterResume, profile: SearchProfile, original: str,
+                      sections: Sections | None = None) -> list[str]:
+    """What the code check would refuse in the headline, worded so the writer can fix it first."""
+    headline = draft.content.headline.strip()
+    if not original.strip() or not headline:
+        return []
+    extra = _extra_sources(profile, sections or Sections())
+    terms = profile.do_not_claim
+    reason = _headline_problem(headline, original, resume, terms, extra)
+    if not reason:
+        return []
+    bad = _bad_segments(headline, original, resume, terms, extra) or [(headline, reason)]
+    return [f'The headline part "{part}" cannot be used: {why}. Replace it using words exactly as the sources '
+            "spell them." for part, why in bad]
 
 
 def _check_skills(skills: list[str], resume: MasterResume, notes: list[str]) -> list[str]:
@@ -303,7 +349,7 @@ def code_check(
     sections = sections or Sections()
     terms = profile.do_not_claim
     facts = confirmed_facts(profile.positioning)
-    extra = "\n".join([sections.other_text, facts, *sections.highlights, *sections.competencies])
+    extra = _extra_sources(profile, sections)
     allowed = _resume_numbers(resume) | numbers_in(extra)
     notes: list[str] = []
     content = TailoredContent(
