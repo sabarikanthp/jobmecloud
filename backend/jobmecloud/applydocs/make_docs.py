@@ -13,7 +13,7 @@ from pathlib import Path
 from sqlalchemy.engine import Engine
 from sqlmodel import Session
 
-from jobmecloud.applydocs.check import code_check, headline_problems, tone_problems
+from jobmecloud.applydocs.check import code_check, headline_problems, repetition_problems, tone_problems
 from jobmecloud.applydocs.content import Draft, original_content
 from jobmecloud.applydocs.links import contact_index, feedback_links, new_links
 from jobmecloud.applydocs.output import (
@@ -211,6 +211,7 @@ def _draft(provider: Provider, model: str, inputs: _Inputs, costs: CostTracker,
     problems = self_check(provider, model, draft=draft, resume=inputs.resume, profile=inputs.profile, costs=costs,
                          headline=inputs.headline, sections=inputs.sections)
     problems += tone_problems(draft)
+    problems += repetition_problems(draft)
     problems += headline_problems(draft, inputs.resume, inputs.profile, inputs.headline, inputs.sections)
     if problems:
         draft = revise(provider, model, draft=draft, problems=problems, feedback=feedback, **common)
