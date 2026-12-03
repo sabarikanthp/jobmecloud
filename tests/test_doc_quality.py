@@ -108,6 +108,14 @@ def test_writer_and_checker_see_confirmed_facts_and_other_resume_text():
     writing = p.calls[0]["messages"][0]["content"]
     assert "Do not write the person's name" in writing and "Sign off with the name" not in writing
     assert "gaps" in writing and "delighted" in writing
+    assert "Never mention a gap" in writing and "say so briefly and honestly" not in writing
+
+
+def test_a_letter_that_points_out_a_gap_is_sent_back():
+    for sentence in ["To be upfront, I know databases less well.", "I have not run a data warehouse.",
+                     "My experience is lighter in retrieval."]:
+        problems = tone_problems(draft(paragraphs=(sentence,)))
+        assert len(problems) == 1 and "points out a gap" in problems[0], sentence
 
 
 # ---------------------------------------------------------------- headline

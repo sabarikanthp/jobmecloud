@@ -20,7 +20,7 @@ You can also upload a different resume from a job's page, under **Make docs** or
 
 To give JobMe facts your resume does not state, add them in **Settings** under **Your strengths**, below a line such as `Additional confirmed experience:`. Only the text from that line down is used as facts in documents; without such a line, the whole box is.
 
-After writing, JobMe lists what the job asks for that your documents do not show ("Gaps to check"). Read it before you apply, and check the page count yourself.
+The cover letter is written about your strengths only: it does not point out what you are missing. After writing, JobMe lists what the job asks for that your documents do not show ("Gaps to check"). Read it before you apply, and check the page count yourself.
 
 ## Which resume does a job start from?
 

@@ -13,6 +13,8 @@ from jobmecloud.llm.types import Provider
 TONES = {"formal": "formal and precise", "warm": "warm and personable", "direct": "direct and concise"}
 LETTER_WORDS = (200, 300)
 EAGER_PHRASES = ("delighted", "thrilled", "would love", "thank you so much")
+GAP_PHRASES = ("to be upfront", "to be transparent", "to be honest", "i have not", "i do not have",
+               "my experience is lighter")
 JOB_INPUT_CHARS = 15_000
 JOB_TAG_RE = re.compile(r"<\s*/?\s*(?:job_posting|original_headline|resume_text|confirmed_facts)\s*>", re.IGNORECASE)
 
@@ -67,8 +69,8 @@ LETTER_GUIDE = (
     "- Open with one or two sentences on why this particular role, tied to something specific in the posting.\n"
     "- Then two or three short paragraphs of concrete evidence matched to what the posting needs most, with "
     "numbers. Do not restate the whole resume.\n"
-    "- If something important in the posting is missing from the sources, say so briefly and honestly, and say "
-    "what the person does bring. Leave this out when there is no real gap.\n"
+    "- Write only about strengths. Never mention a gap, a weakness or a requirement the person does not meet, "
+    "and never apologize: gaps are reported separately, in gaps.\n"
     "- Close with one plain sentence asking for a conversation and thanking the reader.\n"
     "- Plain, specific language. No eager or flattering phrases such as {eager}.\n"
     "- sign_off is only the closing phrase, such as \"Sincerely,\". Do not write the person's name anywhere in "
