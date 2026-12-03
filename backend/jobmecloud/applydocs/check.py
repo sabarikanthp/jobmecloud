@@ -17,7 +17,7 @@ from jobmecloud.applydocs.content import (
     TailoredRole,
 )
 from jobmecloud.applydocs.sections import Sections, confirmed_facts
-from jobmecloud.applydocs.tailor import EAGER_PHRASES
+from jobmecloud.applydocs.tailor import EAGER_PHRASES, HEDGING_PHRASES
 from jobmecloud.config.profile import MasterResume, SearchProfile
 
 NUMBER_RE = re.compile(r"\d[\d,.]*%?")
@@ -309,10 +309,10 @@ def _check_competencies(drafted: list[TailoredLine], originals: list[str], resum
 
 
 def tone_problems(draft: Draft) -> list[str]:
-    """Eager phrases in the cover letter, worded as problems the writer can fix."""
+    """Eager or hedging phrases in the cover letter, worded as problems the writer can fix."""
     body = _norm(" ".join([draft.letter.greeting, *draft.letter.paragraphs, draft.letter.sign_off]))
     return [f'The cover letter says "{p}". Use plain, specific wording instead.'
-            for p in EAGER_PHRASES if _has_phrase(p, body)]
+            for p in (*EAGER_PHRASES, *HEDGING_PHRASES) if _has_phrase(p, body)]
 
 
 def repetition_problems(draft: Draft) -> list[str]:
