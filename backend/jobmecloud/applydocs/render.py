@@ -6,6 +6,7 @@ it so the user's own formatting is kept. Otherwise plain documents are built.
 
 import copy
 import io
+import re
 from collections.abc import Sequence
 from datetime import date
 
@@ -15,6 +16,7 @@ from docx.text.paragraph import Paragraph as DocxParagraph
 
 from jobmecloud.applydocs.content import CoverLetter, TailoredContent
 from jobmecloud.applydocs.links import contact_index, new_links
+from jobmecloud.applydocs.sections import read_sections
 from jobmecloud.config.profile import MasterResume, UserProfile
 from jobmecloud.resumes.docx_text import iter_paragraph_objects, remove_paragraph, set_paragraph_text
 from jobmecloud.resumes.mapping import ResumeMapping
@@ -86,6 +88,21 @@ def _add_links(labelled: list[tuple[DocxParagraph, str]], links: Sequence[str]) 
         run._r.insert(0, copy.deepcopy(look))
 
 
+def _set_labelled(p: DocxParagraph, text: str) -> None:
+    """Write "Label: body", keeping a differently styled label (usually bold) apart from the body."""
+    label, colon, body = text.partition(":")
+    runs = p.runs
+    first_body = next((r for r in runs[1:] if r.bold != runs[0].bold), None) if runs else None
+    if not colon or first_body is None:
+        set_paragraph_text(p, text)
+        return
+    head = runs[0]
+    head.text, first_body.text = label + colon, body
+    for child in list(p._p):
+        if child not in (head._r, first_body._r) and child.tag in (qn("w:r"), qn("w:hyperlink")):
+            p._p.remove(child)
+
+
 def render_resume(template: bytes, mapping: ResumeMapping, content: TailoredContent,
                   links: Sequence[str] = ()) -> bytes:
     doc = _open(template)
@@ -111,6 +128,10 @@ def render_resume(template: bytes, mapping: ResumeMapping, content: TailoredCont
     # them, so they all stay as written. An empty skills list also leaves the paragraph alone.
     if len(skills) == 1 and content.skills:
         set_paragraph_text(skills[0], ", ".join(content.skills))
+    sections = read_sections(mapping)
+    for at, lines in ((sections.highlight_at, content.highlights), (sections.competency_at, content.competencies)):
+        for index, line in zip(at, lines):
+            _set_labelled(labelled[index][0], line.text)
     _add_links(labelled, links)
     bullets = {r.role: r.bullets for r in content.roles}
     for role, role_slots in slots.items():
@@ -123,8 +144,23 @@ def render_resume(template: bytes, mapping: ResumeMapping, content: TailoredCont
     return _save(doc)
 
 
+def _without_name(sign_off: str, name: str) -> str:
+    """The closing phrase alone: the name is printed on its own line below it."""
+    names = [n for n in (name.strip(), name.split()[0] if name.split() else "") if n]
+    cleaned = sign_off
+    for n in names:
+        cleaned = re.sub(r"(?<!\w)" + re.escape(n) + r"(?!\w)\.?", "", cleaned, flags=re.IGNORECASE)
+    if cleaned == sign_off:
+        return sign_off
+    cleaned = " ".join(cleaned.split()).strip(" ,.-")
+    return f"{cleaned}," if cleaned else "Sincerely,"
+
+
 def _letter_lines(letter: CoverLetter, user: UserProfile, today: date) -> list[str]:
-    return [f"{today:%B} {today.day}, {today.year}", "", letter.greeting, *letter.paragraphs, letter.sign_off, user.name]
+    name = " ".join(user.name.split()).casefold()
+    paragraphs = [p for p in letter.paragraphs if not name or " ".join(p.split()).casefold().strip(" ,.") != name]
+    return [f"{today:%B} {today.day}, {today.year}", "", letter.greeting, *paragraphs,
+            _without_name(letter.sign_off, user.name), user.name]
 
 
 def render_cover_letter(template: bytes, mapping: ResumeMapping, letter: CoverLetter, user: UserProfile,

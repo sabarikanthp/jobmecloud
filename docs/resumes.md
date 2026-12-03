@@ -12,6 +12,16 @@ In **Settings**, open the resume section. You can:
 
 You can also upload a different resume from a job's page, under **Make docs** or **Regenerate**, with **Upload a different resume**.
 
+## What JobMe tailors
+
+- The headline, summary and bullets, and the cover letter.
+- In a mapped `.docx`: the lines under a **Selected Impact** (or Key Achievements, Highlights) heading, and the lines under a **Core Competencies** (or Areas of Expertise, Key Skills) heading. Each line needs the form `Label: text`; competency items are separated by semicolons. Category names are kept, and only items already in your resume or your confirmed experience are used.
+- Everything else, including job titles, dates and title history, stays as written. JobMe still reads it for facts.
+
+To give JobMe facts your resume does not state, add them in **Settings** under **Your strengths**, below a line such as `Additional confirmed experience:`. Only the text from that line down is used as facts in documents; without such a line, the whole box is.
+
+After writing, JobMe lists what the job asks for that your documents do not show ("Gaps to check"). Read it before you apply, and check the page count yourself.
+
 ## Which resume does a job start from?
 
 | How the documents are made | Resume used |
