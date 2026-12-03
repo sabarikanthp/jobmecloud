@@ -108,6 +108,13 @@ def test_writer_and_checker_see_confirmed_facts_and_other_resume_text():
     writing = p.calls[0]["messages"][0]["content"]
     assert "Do not write the person's name" in writing and "Sign off with the name" not in writing
     assert "gaps" in writing and "delighted" in writing
+    assert "what the person brings to this job" in writing
+
+
+def test_hedging_wording_in_a_letter_is_sent_back():
+    for sentence in ["To be upfront, this is new.", "I have not used it.", "My experience is lighter here."]:
+        problems = tone_problems(draft(paragraphs=(sentence,)))
+        assert len(problems) == 1 and "plain, specific wording" in problems[0], sentence
 
 
 # ---------------------------------------------------------------- headline
