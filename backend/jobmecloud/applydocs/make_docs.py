@@ -6,14 +6,14 @@ untouched. Only then does it archive the previous files and write the new ones.
 """
 
 import shutil
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from datetime import date, datetime
 from pathlib import Path
 
 from sqlalchemy.engine import Engine
 from sqlmodel import Session
 
-from jobmecloud.applydocs.check import code_check
+from jobmecloud.applydocs.check import code_check, tone_problems
 from jobmecloud.applydocs.content import Draft, original_content
 from jobmecloud.applydocs.links import contact_index, feedback_links, new_links
 from jobmecloud.applydocs.output import (
@@ -32,6 +32,7 @@ from jobmecloud.applydocs.render import (
     render_plain_resume,
     render_resume,
 )
+from jobmecloud.applydocs.sections import Sections, read_sections
 from jobmecloud.applydocs.tailor import draft_documents, revise, self_check
 from jobmecloud.config.profile import MasterResume, SearchProfile, UserProfile, load_resume, load_search, load_user
 from jobmecloud.config.settings import Settings, load_settings
@@ -85,6 +86,7 @@ class _Inputs:
     user: UserProfile
     settings: Settings
     headline: str = ""  # the first paragraph mapped as headline, "" when there is none
+    sections: Sections = field(default_factory=Sections)  # highlights, competencies and other text of the file
 
 
 @dataclass
@@ -114,16 +116,17 @@ def make_docs(
     resume_id, chosen = _choose_resume(data_dir, engine, job_id, provider, model, costs, resume_id)
     inputs = _load_inputs(data_dir, engine, job_id, resume_id)
     draft, problems = _draft(provider, model, inputs, costs, feedback)
-    draft, check_notes = code_check(draft, inputs.resume, inputs.profile, inputs.headline)
+    draft, check_notes = code_check(draft, inputs.resume, inputs.profile, inputs.headline, inputs.sections)
+    check_notes += [p.replace("The cover letter says", "The cover letter still says") for p in tone_problems(draft)]
     links = _links_to_add(inputs, feedback)
     rendered = _render(inputs, draft, counter, today, links)
-    rendered.note = _say_what_happened(rendered.note, links, draft.not_applied, chosen, draft.impact)
+    rendered.note = _say_what_happened(rendered.note, links, draft.not_applied, chosen, draft.impact, draft.gaps)
 
     folder, _ = _open_folder(data_dir, inputs.settings, inputs.job, today, now)
     (folder / "resume.docx").write_bytes(rendered.resume)
     (folder / COVER_NAME).write_bytes(rendered.letter)
     write_job_md(folder, inputs.job)
-    write_notes_md(folder, inputs.job, changes=[*([f"What changed and why it is stronger: {draft.impact}"] if draft.impact.strip() else []), *([chosen] if chosen else []), *draft.changes, *[f"Not applied: {n}" for n in draft.not_applied], *problems], check_notes=check_notes,
+    write_notes_md(folder, inputs.job, changes=[*([f"What changed and why it is stronger: {draft.impact}"] if draft.impact.strip() else []), *([chosen] if chosen else []), *draft.changes, *[f"Not applied: {n}" for n in draft.not_applied], *[f"Not shown for this job: {g}" for g in draft.gaps], *problems], check_notes=check_notes,
                    page_note=rendered.note, resume_name=inputs.entry.name, as_is=False)
     _mark_done(engine, job_id, folder, rendered.note, now)
     return DocsResult(folder, rendered.note)
@@ -191,7 +194,7 @@ def _load_inputs(data_dir: Path, engine: Engine, job_id: int, resume_id: str | N
     headline = next((p.text.strip() for p in mapping.paragraphs if p.label == "headline"), "") if mapping else ""
     return _Inputs(job=job, entry=entry, resume=resume, template=template, mapping=mapping,
                    profile=load_search(data_dir), user=load_user(data_dir), settings=load_settings(data_dir),
-                   headline=headline)
+                   headline=headline, sections=read_sections(mapping) if mapping else Sections())
 
 
 # ---------------------------------------------------------------- 2. AI steps
@@ -201,10 +204,12 @@ def _draft(provider: Provider, model: str, inputs: _Inputs, costs: CostTracker,
            feedback: str | None) -> tuple[Draft, list[str]]:
     """Draft, self-check, and revise once if the check found problems; return the problems too."""
     common = dict(job=inputs.job, profile=inputs.profile, resume=inputs.resume, user=inputs.user,
-                  tone=inputs.settings.cover_letter_tone, costs=costs, headline=inputs.headline)
+                  tone=inputs.settings.cover_letter_tone, costs=costs, headline=inputs.headline,
+                  sections=inputs.sections)
     draft = draft_documents(provider, model, feedback=feedback, **common)
     problems = self_check(provider, model, draft=draft, resume=inputs.resume, profile=inputs.profile, costs=costs,
-                         headline=inputs.headline)
+                         headline=inputs.headline, sections=inputs.sections)
+    problems += tone_problems(draft)
     if problems:
         draft = revise(provider, model, draft=draft, problems=problems, feedback=feedback, **common)
     return draft, problems
@@ -214,7 +219,8 @@ def _draft(provider: Provider, model: str, inputs: _Inputs, costs: CostTracker,
 
 
 def _render(inputs: _Inputs, draft: Draft, counter: PageCounter, today: date, links: list[str]) -> _Rendered:
-    original = original_content(inputs.resume, inputs.headline)
+    original = original_content(inputs.resume, inputs.headline, inputs.sections.highlights,
+                                inputs.sections.competencies)
     if inputs.template is None or inputs.mapping is None:
         user = inputs.user.model_copy(update={"links": [*inputs.user.links, *new_links(" ".join(inputs.user.links), links)]})
         fit = fit_pages(lambda c: render_plain_resume(inputs.resume, c, user),
@@ -271,7 +277,7 @@ def _links_to_add(inputs: _Inputs, feedback: str | None) -> list[str]:
 
 
 def _say_what_happened(note: str, links: list[str], not_applied: list[str], chosen: str | None = None,
-                       impact: str = "") -> str:
+                       impact: str = "", gaps: list[str] | None = None) -> str:
     parts = [impact.strip(), note]
     if chosen:
         parts.append(chosen)
@@ -279,6 +285,8 @@ def _say_what_happened(note: str, links: list[str], not_applied: list[str], chos
         parts.append(f"Added to your contact line: {', '.join(links)}.")
     if not_applied:
         parts.append("Couldn't apply: " + "; ".join(n.rstrip(".") for n in not_applied) + ".")
+    if gaps:
+        parts.append("Gaps to check: " + "; ".join(g.rstrip(".") for g in gaps) + ".")
     return " ".join(p for p in parts if p)
 
 

@@ -84,6 +84,11 @@ def _drop_one(content: TailoredContent) -> bool:
 
 
 def _estimate_fit(content: TailoredContent, original: TailoredContent) -> None:
+    highlights = {h.source: h.text for h in original.highlights}
+    for h in content.highlights:
+        orig = highlights.get(h.source)
+        if orig is not None and estimate_lines(h.text) > estimate_lines(orig):
+            h.text = orig
     for r in content.roles:
         for b in r.bullets:
             orig = _original_text(original, r.role, b.source)

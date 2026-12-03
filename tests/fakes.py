@@ -131,6 +131,8 @@ def draft_json_for_fixture() -> str:
                 {"role": 1, "bullets": [{"source": 0, "text": FIXTURE_READING.roles[1].bullets[0]}]},
             ],
             "skills": ["SQL", "Python"],
+            "highlights": [],
+            "competencies": [],
         },
         "letter": {
             "greeting": "Dear Hiring Manager,",
@@ -140,7 +142,7 @@ def draft_json_for_fixture() -> str:
         },
         "changes": ["Put the cost bullet first."],
         "not_applied": [],
-        "impact": "",
+        "impact": "", "gaps": [],
     })
 
 

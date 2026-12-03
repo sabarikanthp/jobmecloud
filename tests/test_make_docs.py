@@ -506,9 +506,9 @@ def test_a_mapping_that_took_the_dates_line_for_a_bullet_no_longer_costs_the_dat
     save_user_for_test(data_dir)
     tailored = {"content": {"headline": "", "summary": "A fresh summary written in sentence case.",
                             "roles": [{"role": 0, "bullets": [{"source": 1, "text": bullets[1]}, {"source": 0, "text": bullets[0]},
-                                                              {"source": 2, "text": bullets[2]}]}], "skills": []},
+                                                              {"source": 2, "text": bullets[2]}]}], "skills": [], "highlights": [], "competencies": []},
                 "letter": {"greeting": "Dear Hiring Manager,", "paragraphs": ["Hello."], "sign_off": "Sincerely,"},
-                "changes": [], "not_applied": [], "impact": ""}
+                "changes": [], "not_applied": [], "impact": "", "gaps": []}
     p = FakeProvider(replies=[json.dumps(tailored), '{"problems": []}'])
     r = run(data_dir, engine, add_job(engine), p)
     paras = _paragraphs(r.folder / "resume.docx")

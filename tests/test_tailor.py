@@ -12,9 +12,9 @@ from jobmecloud.llm.pricing import CostTracker
 
 def draft_json(**kw):
     base = {"content": {"headline": "", "summary": "Data engineer for healthcare.", "roles": [{"role": 0, "bullets": [{"source": 1, "text": "Led B"}]}],
-                        "skills": ["SQL"]},
+                        "skills": ["SQL"], "highlights": [], "competencies": []},
             "letter": {"greeting": "Dear Hiring Manager,", "paragraphs": ["P1", "P2"], "sign_off": "Sincerely,"},
-            "changes": ["Moved B first"], "not_applied": [], "impact": ""}
+            "changes": ["Moved B first"], "not_applied": [], "impact": "", "gaps": []}
     return json.dumps({**base, **kw})
 
 
@@ -26,10 +26,10 @@ def test_draft_prompt_and_parse():
                         user=UserProfile(name="Jordan Example"), tone="warm", feedback="lean into healthcare", costs=CostTracker({}, 0))
     assert d.content.roles[0].bullets[0].source == 1 and d.letter.sign_off == "Sincerely,"
     prompt = p.calls[0]["messages"][0]["content"]
-    for s in ["Kubernetes", "warm and personable", "250", "350", "The user asked: lean into healthcare", "[0]", "We need SQL.",
+    for s in ["Kubernetes", "warm and personable", "200", "300", "The user asked: lean into healthcare", "[0]", "We need SQL.",
               "[0] Senior Engineer at Northwind Labs", "  [1] ", "Jordan Example",
               "- Allowed: reorder, rephrase, emphasize, leave out.",
-              "- Not allowed: adding employers, titles, dates, degrees, certifications, numbers or skills not in the Master Resume.",
+              "- Not allowed: adding employers, titles, dates, degrees, certifications, numbers or skills that are in none of the sources",
               '- "Do not claim" items never appear.']:
         assert s in prompt
 
@@ -87,9 +87,8 @@ def test_revise_prompt_delimits_draft():
     assert "<previous_draft>" in prompt and "<problems>\n- Claims Kubernetes" in prompt and "<job_posting>" in prompt
 
 
-HEADLINE_RULE = ("Reuse the phrases of the original headline as written; you may reorder them, drop some, or add a "
-                 "phrase that is a skill, job title or term from the resume. Do not reword phrases, and never add a "
-                 "number, claim or anything that is not in the resume.")
+HEADLINE_RULE = ("Never put a job title together that the person has not held, and never add a number or claim "
+                 "that is not in the sources.")
 
 
 def _draft(p, **kw):

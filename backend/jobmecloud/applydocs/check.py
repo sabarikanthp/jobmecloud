@@ -13,8 +13,11 @@ from jobmecloud.applydocs.content import (
     Draft,
     TailoredBullet,
     TailoredContent,
+    TailoredLine,
     TailoredRole,
 )
+from jobmecloud.applydocs.sections import Sections, confirmed_facts
+from jobmecloud.applydocs.tailor import EAGER_PHRASES
 from jobmecloud.config.profile import MasterResume, SearchProfile
 
 NUMBER_RE = re.compile(r"\d[\d,.]*%?")
@@ -24,6 +27,10 @@ LETTER_LINE_CHARS = 120
 HEADLINE_CHARS = 200
 HEADLINE_SPLIT_RE = re.compile(r"[|·•–—;,/]|\s-\s")
 PHRASE_STRIP = '.,:;!?"\'()[]'
+# A headline phrase with one of these is a title, so it must appear as written somewhere.
+TITLE_WORDS = {"architect", "chief", "cio", "cto", "director", "founder", "head", "lead", "manager", "officer",
+               "president", "principal", "senior", "staff", "vice", "vp"}
+JOINING_WORDS = {"&", "and", "of", "for", "the", "in", "to"}
 
 
 def numbers_in(text: str) -> set[str]:
@@ -97,9 +104,9 @@ def _check_roles(
 
 
 def _check_summary(
-    summary: str, resume: MasterResume, terms: list[str], notes: list[str]
+    summary: str, resume: MasterResume, allowed: set[str], terms: list[str], notes: list[str]
 ) -> str:
-    reason = _problem(summary, _resume_numbers(resume), terms)
+    reason = _problem(summary, allowed, terms)
     if not reason:
         return summary
     notes.append(f"Kept your original summary: {reason}.")
@@ -136,33 +143,48 @@ def _headline_phrases(text: str) -> list[str]:
     return [p for p in phrases if p]
 
 
+def _words(text: str) -> list[str]:
+    return [w for w in (w.strip(PHRASE_STRIP) for w in _norm(text).split()) if w and w not in JOINING_WORDS]
+
+
 def _phrase_allowed(phrase: str, original: str, vocabulary: list[str], prose: list[str]) -> bool:
     if _has_phrase(phrase, original) or any(_has_phrase(phrase, v) for v in vocabulary):
         return True
-    return len(phrase.split()) >= 2 and any(_has_phrase(phrase, p) for p in prose)
+    words = _words(phrase)
+    if len(phrase.split()) < 2:
+        return False
+    if any(_has_phrase(phrase, p) for p in prose):
+        return True
+    # A discipline ("enterprise architecture") may be named when every word of it is in the sources.
+    # Titles may not be assembled this way.
+    if TITLE_WORDS & set(words):
+        return False
+    return len(words) >= 2 and all(any(_has_phrase(w, p) for p in [original, *vocabulary, *prose]) for w in words)
 
 
-def _headline_problem(text: str, original: str, resume: MasterResume, terms: list[str]) -> str | None:
+def _headline_problem(text: str, original: str, resume: MasterResume, terms: list[str],
+                      extra: str = "") -> str | None:
     if len(text) > HEADLINE_CHARS:
         return "it was too long"
-    if numbers_in(text) - (_resume_numbers(resume) | numbers_in(original)):
+    if numbers_in(text) - (_resume_numbers(resume) | numbers_in(original) | numbers_in(extra)):
         return "it added a number"
     term = _banned_term(text, terms)
     if term:
         return f"it mentioned {term}"
-    vocabulary, prose, source = _vocabulary(resume), _prose(resume), _norm(original)
+    vocabulary, source = _vocabulary(resume), _norm(original)
+    prose = _prose(resume) + [_norm(line) for line in extra.splitlines() if line.strip()]
     if not all(_phrase_allowed(p, source, vocabulary, prose) for p in _headline_phrases(text)):
         return "it used wording that isn't in your resume"
     return None
 
 
 def _check_headline(headline: str, original: str, resume: MasterResume, terms: list[str],
-                    notes: list[str]) -> str:
+                    notes: list[str], extra: str = "") -> str:
     if not original.strip():
         return ""
     if not headline.strip():
         return original
-    reason = _headline_problem(headline.strip(), original, resume, terms)
+    reason = _headline_problem(headline.strip(), original, resume, terms, extra)
     if not reason:
         return headline.strip()
     notes.append(f"Kept your original headline: {reason}.")
@@ -180,10 +202,76 @@ def _check_skills(skills: list[str], resume: MasterResume, notes: list[str]) -> 
     return kept
 
 
+def _split_items(text: str) -> list[str]:
+    """Items separated by semicolons, ignoring semicolons inside brackets."""
+    items, depth, current = [], 0, ""
+    for ch in text:
+        depth += (ch == "(") - (ch == ")")
+        if ch == ";" and depth <= 0:
+            items.append(current)
+            current = ""
+        else:
+            current += ch
+    return [i.strip() for i in [*items, current] if i.strip()]
+
+
+def _in_order(drafted: list[TailoredLine], originals: list[str]) -> list[TailoredLine]:
+    """The drafted lines that point at a real line, once each, then any that were left out."""
+    kept: dict[int, TailoredLine] = {}
+    for line in drafted:
+        if 0 <= line.source < len(originals):
+            kept.setdefault(line.source, line)
+    missing = [TailoredLine(source=i, text=t) for i, t in enumerate(originals) if i not in kept]
+    return [*kept.values(), *missing]
+
+
+def _check_highlights(drafted: list[TailoredLine], originals: list[str], allowed: set[str], terms: list[str],
+                      notes: list[str]) -> list[TailoredLine]:
+    checked = []
+    for line in _in_order(drafted, originals):
+        reason = _problem(line.text, allowed, terms)
+        if not reason and ":" not in line.text:
+            reason = "it lost its label"
+        if reason and line.text != originals[line.source]:
+            notes.append(f"Kept your original highlight: {reason}.")
+            line = TailoredLine(source=line.source, text=originals[line.source])
+        checked.append(line)
+    return checked
+
+
+def _check_competencies(drafted: list[TailoredLine], originals: list[str], resume: MasterResume, facts: str,
+                        terms: list[str], notes: list[str]) -> list[TailoredLine]:
+    """Category names stay as written; every item must come from the resume or the confirmed facts."""
+    known = {_norm(s) for s in resume.skills}
+    known |= {_norm(i) for line in originals for i in _split_items(line.partition(":")[2])}
+    facts = _norm(facts)
+    checked = []
+    for line in _in_order(drafted, originals):
+        original = originals[line.source]
+        label = original.partition(":")[0]
+        items = []
+        for item in _split_items(line.text.partition(":")[2]):
+            if item in _split_items(original.partition(":")[2]):
+                items.append(item)  # the person's own wording is always fine
+            elif _banned_term(item, terms) or not (_norm(item) in known or _has_phrase(_norm(item), facts)):
+                notes.append(f"Removed competency not in your resume: {item}.")
+            else:
+                items.append(item)
+        text = f"{label}: {'; '.join(items)}" if items else original
+        checked.append(TailoredLine(source=line.source, text=text))
+    return checked
+
+
+def tone_problems(draft: Draft) -> list[str]:
+    """Eager phrases in the cover letter, worded as problems the writer can fix."""
+    body = _norm(" ".join([draft.letter.greeting, *draft.letter.paragraphs, draft.letter.sign_off]))
+    return [f'The cover letter says "{p}". Use plain, specific wording instead.'
+            for p in EAGER_PHRASES if _has_phrase(p, body)]
+
+
 def _check_letter(
-    letter: CoverLetter, resume: MasterResume, terms: list[str], notes: list[str]
+    letter: CoverLetter, allowed: set[str], terms: list[str], notes: list[str]
 ) -> CoverLetter:
-    allowed = _resume_numbers(resume)
     kept: list[str] = []
     for paragraph in letter.paragraphs:
         if _problem(paragraph, allowed, terms):
@@ -208,16 +296,24 @@ def _letter_line(text: str, default: str, what: str, allowed: set[str], terms: l
 
 
 def code_check(
-    draft: Draft, resume: MasterResume, profile: SearchProfile, headline: str = ""
+    draft: Draft, resume: MasterResume, profile: SearchProfile, headline: str = "",
+    sections: Sections | None = None,
 ) -> tuple[Draft, list[str]]:
     """Return a corrected copy of the draft and the note lines for notes.md."""
+    sections = sections or Sections()
     terms = profile.do_not_claim
+    facts = confirmed_facts(profile.positioning)
+    extra = "\n".join([sections.other_text, facts, *sections.highlights, *sections.competencies])
+    allowed = _resume_numbers(resume) | numbers_in(extra)
     notes: list[str] = []
     content = TailoredContent(
-        headline=_check_headline(draft.content.headline, headline, resume, terms, notes),
-        summary=_check_summary(draft.content.summary, resume, terms, notes),
+        headline=_check_headline(draft.content.headline, headline, resume, terms, notes, extra),
+        summary=_check_summary(draft.content.summary, resume, allowed, terms, notes),
         roles=_check_roles(draft.content.roles, resume, terms, notes),
         skills=_check_skills(draft.content.skills, resume, notes),
+        highlights=_check_highlights(draft.content.highlights, sections.highlights, allowed, terms, notes),
+        competencies=_check_competencies(draft.content.competencies, sections.competencies, resume, facts, terms,
+                                         notes),
     )
-    letter = _check_letter(draft.letter, resume, terms, notes)
-    return Draft(content=content, letter=letter, changes=list(draft.changes), not_applied=list(draft.not_applied), impact=draft.impact), notes
+    letter = _check_letter(draft.letter, allowed, terms, notes)
+    return draft.model_copy(update={"content": content, "letter": letter}), notes
