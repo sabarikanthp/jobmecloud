@@ -315,6 +315,16 @@ def tone_problems(draft: Draft) -> list[str]:
             for p in EAGER_PHRASES if _has_phrase(p, body)]
 
 
+def repetition_problems(draft: Draft) -> list[str]:
+    """Numbers the summary and the highlights both give, worded as a problem the writer can fix."""
+    highlights = " ".join(h.text for h in draft.content.highlights)
+    shared = sorted(numbers_in(draft.content.summary) & numbers_in(highlights))
+    if len(shared) < 2:
+        return []
+    return [f"The summary repeats numbers the highlights already give ({', '.join(shared)}). Take them out of "
+            "the summary."]
+
+
 def _check_letter(
     letter: CoverLetter, allowed: set[str], terms: list[str], notes: list[str]
 ) -> CoverLetter:

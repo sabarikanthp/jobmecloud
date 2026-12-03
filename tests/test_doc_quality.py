@@ -8,7 +8,7 @@ import docx
 
 from docx_fixtures import make_resume_docx
 from fakes import NOW, FakeProvider, add_job, draft_json_for_fixture, ready_profile, setup_profile
-from jobmecloud.applydocs.check import code_check, headline_problems, tone_problems
+from jobmecloud.applydocs.check import code_check, headline_problems, repetition_problems, tone_problems
 from jobmecloud.applydocs.content import CoverLetter, Draft, TailoredContent, TailoredLine, original_content
 from jobmecloud.applydocs.make_docs import make_docs
 from jobmecloud.applydocs.render import render_plain_cover_letter, render_resume
@@ -295,3 +295,40 @@ def test_make_docs_asks_for_a_better_headline_and_says_when_one_was_changed(data
     assert len(p.calls) == 3 and "Blockchain Guru" in p.calls[2]["messages"][0]["content"].split("<problems>")[1]
     assert "Kept your original headline" in r.note and "Blockchain Guru" in r.note
     assert "1 page, same as your resume. " in r.note
+
+
+# ---------------------------------------------------------------- highlight focus and repetition
+
+
+def test_the_prompt_puts_the_job_discipline_first_and_forbids_repeating_numbers():
+    p = FakeProvider(replies=[draft().model_dump_json()])
+    draft_documents(p, "m", job=job(), profile=SearchProfile(), resume=RESUME, user=UserProfile(name="J"),
+                    tone="direct", feedback=None, costs=CostTracker({}, 0), sections=SECTIONS)
+    prompt = p.calls[0]["messages"][0]["content"]
+    assert "The first highlight is about the main discipline of this job" in prompt
+    assert "supported by a bullet you keep" in prompt
+    assert "Do not repeat in the summary the numbers the highlights give" in prompt
+
+
+def test_a_summary_repeating_the_highlight_numbers_is_reported():
+    highlights = [(0, "Cost: 30% lower costs."), (1, "Recovery: restored service in 90 minutes.")]
+    repeated = draft(summary="Cut costs 30% and restored service in 90 minutes.", highlights=highlights)
+    problems = repetition_problems(repeated)
+    assert len(problems) == 1 and "30%" in problems[0] and "90" in problems[0]
+    assert repetition_problems(draft(summary="25 years; cut costs 30%.", highlights=highlights)) == []
+    assert repetition_problems(draft(summary="Cut costs 30% in 90 days.")) == []  # no highlights to repeat
+
+
+def test_make_docs_asks_the_writer_to_remove_repeated_numbers(data_dir, engine):
+    setup_profile(data_dir)
+    add_resume(data_dir, name="Main", filename="cv.docx", data=sectioned_docx(), reading=RESUME,
+               mapping=sectioned_mapping(sectioned_docx()).model_copy(update={"role_keys": role_keys(RESUME)}),
+               make_default=True, now=NOW)
+    save_user(data_dir, UserProfile(name="Jordan Example"))
+    d = draft(summary="Grew teams from 4 to 15.", highlights=[(0, "Team growth: grew the team from 4 to 15.")])
+    reply = d.model_dump_json()
+    p = FakeProvider(replies=[reply, '{"problems": []}', reply])
+    make_docs(data_dir, engine, add_job(engine), provider=p, model="m", costs=CostTracker({}, 0),
+              counter=lambda d: 1, now=NOW)
+    assert len(p.calls) == 3
+    assert "repeats numbers" in p.calls[2]["messages"][0]["content"].split("<problems>")[1]
