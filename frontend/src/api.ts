@@ -958,3 +958,38 @@ export const getOAuthClient = (clientId: string) =>
 
 export const approveOAuth = (body: OAuthApproval) =>
   request<{ redirect_to: string }>('/oauth/approve', { method: 'POST', body: JSON.stringify(body) })
+
+// ---- Interview Prep
+export interface PrepContent {
+  questions: { question: string; why_asked: string; answer: string }[]
+  gaps: { requirement: string; what_is_missing: string; how_to_handle: string }[]
+  ask_them: { question: string; why: string }[]
+}
+export interface PrepSummary {
+  id: number
+  job_id: number | null // none for a paste-text run, which is never listed or kept for long
+  created_at: string
+  status: 'generating' | 'ready' | 'error'
+  error: string | null
+  resume_label: string
+  resume_source: string
+}
+export interface PrepRun extends PrepSummary {
+  content: PrepContent
+}
+
+export const resumeForJob = (jobId: number) =>
+  request<{ found: boolean; label: string | null; source: string | null }>(`/prep/resume-for/${jobId}`)
+
+export function runPrep(args: { jobId?: number; text?: string; resumeId?: string; file?: File }) {
+  const form = new FormData()
+  if (args.jobId !== undefined) form.append('job_id', String(args.jobId))
+  if (args.text) form.append('text', args.text)
+  if (args.resumeId) form.append('resume_id', args.resumeId)
+  if (args.file) form.append('file', args.file)
+  return request<{ id: number; status: PrepSummary['status'] }>('/prep', { method: 'POST', body: form })
+}
+
+export const listPrepRuns = (jobId: number) => request<PrepSummary[]>(`/jobs/${jobId}/prep`)
+
+export const getPrepRun = (id: number) => request<PrepRun>(`/prep/${id}`)

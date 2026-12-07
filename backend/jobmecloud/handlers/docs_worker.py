@@ -17,6 +17,7 @@ from jobmecloud.llm.connection import friendly_message
 from jobmecloud.llm.factory import build_provider
 from jobmecloud.llm.redact import redact
 from jobmecloud.llm.steps import StepNotConfiguredError
+from jobmecloud.prep.service import execute_prep
 from jobmecloud.secrets import get_secret
 
 log = logging.getLogger(__name__)
@@ -43,7 +44,21 @@ def _finish(engine, job_id: int, status: str, error: str | None) -> None:
         session.commit()
 
 
+def _prep(event: dict) -> None:
+    """Interview prep shares this worker: it needs the same data folder and the longer time limit."""
+    data_dir, engine, workspace = bootstrap()
+    try:
+        execute_prep(data_dir, engine, int(event["run_id"]), build_provider, datetime.now(timezone.utc),
+                     scrub=lambda text: redact(text, _known_keys(data_dir)))
+    finally:
+        if workspace is not None:
+            workspace.push()
+        engine.dispose()
+
+
 def handler(event: dict, context) -> None:
+    if event.get("task") == "prep":
+        return _prep(event)
     data_dir, engine, workspace = bootstrap()
     job_id = int(event["job_id"])
     options = event.get("options") or {}

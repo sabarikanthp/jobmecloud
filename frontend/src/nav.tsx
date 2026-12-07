@@ -9,6 +9,7 @@ interface Nav {
   jobId: number | null
   go: (page: Page) => void
   openJob: (id: number) => void
+  openPrep: (id: number) => void
 }
 
 const NavContext = createContext<Nav | null>(null)
@@ -38,6 +39,10 @@ export function NavProvider({ children }: { children: ReactNode }) {
       openJob: (id) => {
         window.location.hash = routeHash('Jobs', id)
         setRoute({ page: 'Jobs', jobId: id })
+      },
+      openPrep: (id) => {
+        window.location.hash = routeHash('Interview Prep', id)
+        setRoute({ page: 'Interview Prep', jobId: id })
       },
     }),
     [route],

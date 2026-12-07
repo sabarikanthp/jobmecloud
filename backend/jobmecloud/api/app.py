@@ -35,6 +35,7 @@ from jobmecloud.api import (
     routes_keys,
     routes_mcp,
     routes_oauth,
+    routes_prep,
     routes_watchlist,
 )
 from jobmecloud.agents.jobscout.pipeline import RunDeps
@@ -131,6 +132,7 @@ def create_app(
     app.include_router(routes_inbound.router, prefix="/api")
     app.include_router(routes_schedule.router, prefix="/api")
     app.include_router(routes_resumes.router, prefix="/api")
+    app.include_router(routes_prep.router, prefix="/api")
     app.include_router(routes_check.router, prefix="/api")  # before the {id} routes, so "check" is not read as an id
     app.include_router(routes_similar.router, prefix="/api")
     app.include_router(routes_joblist.router, prefix="/api")

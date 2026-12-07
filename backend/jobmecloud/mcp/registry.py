@@ -56,7 +56,7 @@ def untrusted(text: str | None) -> str | None:
 OUTSIDE_KEYS = frozenset({
     "employer", "title", "location", "apply_url", "source", "description", "notes", "reasons", "gaps", "skip_note",
     "hard_rules", "note", "outcome_note", "name", "role", "link", "stage", "job_title", "contact_name",
-    "resume", "cover_letter", "message",
+    "resume", "cover_letter", "message", "resume_label", "questions", "ask_them",
 })
 
 

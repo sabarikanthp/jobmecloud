@@ -34,6 +34,14 @@ describe('parseRoute', () => {
     expect(parseRoute('#/settings/7')).toEqual({ page: 'Settings', jobId: null })
   })
 
+  it('reads the Interview Prep page, with or without a job', () => {
+    expect(parseRoute('#/interview-prep')).toEqual({ page: 'Interview Prep', jobId: null })
+    expect(parseRoute('#/interview-prep/42')).toEqual({ page: 'Interview Prep', jobId: 42 })
+    expect(parseRoute('#/interview-prep/abc')).toEqual({ page: 'Interview Prep', jobId: null })
+    expect(routeHash('Interview Prep', 42)).toBe('#/interview-prep/42')
+    expect(PAGES).toContain('Interview Prep')
+  })
+
   it('treats an unknown page as Today', () => {
     expect(parseRoute('#/nope')).toEqual({ page: 'Today', jobId: null })
     expect(parseRoute('#/jobs-evil')).toEqual({ page: 'Today', jobId: null })

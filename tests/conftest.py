@@ -32,6 +32,15 @@ def aws(request):
             os.environ[k] = v
 
 
+@pytest.fixture(autouse=True)
+def fresh_mcp_rate_limit():
+    """Every test's database hands out key id 1, so the endpoint's per-key call count would carry over between tests."""
+    from jobmecloud.api import routes_mcp
+
+    routes_mcp._recent.clear()
+    yield
+
+
 @pytest.fixture
 def data_dir(tmp_path, monkeypatch):
     d = tmp_path / "data"
