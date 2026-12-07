@@ -13,8 +13,20 @@ JobMeCloud is the cloud version of JobMe, which runs on one computer. The search
 - A score from 0 to 100 for every posting, against your wishes and deal-breakers.
 - A tailored resume and cover letter for the best matches, checked so they never claim anything that is not in your real resume. Keep several resumes and JobMe starts from the closest one, or the one you choose ([docs/resumes.md](docs/resumes.md)).
 - A tracker for every job, contact and follow-up.
+- **Interview Prep:** pick a job (or paste notes) and get the questions you are likely to be asked, answers drawn from your own resume, the gaps to be ready for, and good questions to ask them. Each run is saved on the job so you can compare runs.
 - **Use it from a chat:** connect Claude Desktop with a key ([docs/claude-desktop.md](docs/claude-desktop.md)), or ChatGPT and Claude on the web or phone by signing in ([docs/chatgpt.md](docs/chatgpt.md)), to review jobs, change statuses and manage follow-ups. You choose read-only or read-and-change for each connection and can revoke it at any time.
 - Sign-in with your email and password plus an authenticator app or an email code. There is no public sign-up: only the account you create can get in.
+
+## Screenshots
+
+The images below use made-up sample data: invented employers, an invented candidate, and no real accounts.
+
+![Interview Prep: likely questions with answers from the resume, gaps, and questions to ask](docs/screenshots/interview-prep.png)
+
+| | |
+|---|---|
+| ![Today: follow-ups due and the last search](docs/screenshots/today.png) | ![Jobs: every posting with its score and status](docs/screenshots/jobs.png) |
+| ![Follow-ups: overdue, due today and upcoming](docs/screenshots/follow-ups.png) | ![Dashboard: funnel, applications per week and where matches come from](docs/screenshots/dashboard.png) |
 
 ## Set it up
 
