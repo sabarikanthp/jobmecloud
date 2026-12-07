@@ -1,6 +1,6 @@
 # How JobMeCloud works: an architecture guide
 
-Updated 24 Nov 2026. It follows the code as it is today; where something is not built or not yet proven, it says so. For the hands-on steps see [deploy.md](deploy.md). For the reasoning behind the original design see [the design spec](superpowers/specs/2026-11-14-aws-migration-design.md).
+Updated 7 Dec 2026. It follows the code as it is today; where something is not built or not yet proven, it says so. For the hands-on steps see [deploy.md](deploy.md). For the reasoning behind the original design see [the design spec](superpowers/specs/2026-11-14-aws-migration-design.md).
 
 ## 1. The 60-second answer
 
@@ -59,7 +59,7 @@ All of this is created by `cdk deploy` from [`infra/`](../infra). Names are the 
 | Lambda layer | `DependenciesLayer` | arm64, Python 3.12 | FastAPI, SQLAlchemy, psycopg, boto3, the AI SDKs |
 | Lambda: API | `ApiFunction` | 512 MB, 30 s, can save or delete API keys | The web app, via Mangum |
 | Lambda: run worker | `RunWorkerFunction` | 1024 MB, **900 s**, no automatic retries | The search run |
-| Lambda: docs worker | `DocsWorkerFunction` | 1024 MB, 300 s, no automatic retries | One job's resume and cover letter |
+| Lambda: docs worker | `DocsWorkerFunction` | 1024 MB, 300 s, no automatic retries | One job's resume and cover letter, and Interview Prep runs (the same function, told apart by a `task` value) |
 | Log groups | `*Logs` | 14-day retention | Named `JobMeCloud-ApiLogs...`, not `/aws/lambda/...` |
 | Cognito user pool | `UserPool` | Essentials plan, MFA **required** (authenticator app or email), no sign-up, no password reset, 12-character passwords, deletion protection | The one account |
 | Cognito app client | `SpaClient` | Authorization-code flow, no secret, 1 h tokens, 30-day refresh | The browser app |
@@ -99,6 +99,7 @@ All Python is under `backend/jobmecloud/`. About 11,500 lines of Python in the b
 | Search agent | `llm/loop.py`, `agents/jobscout/` | The loop, its tools, and the pipeline around it |
 | Documents | `applydocs/` | Draft, self-check, revise, code check, render |
 | Resume library | `resumes/store.py`, `resumes/context.py`, `api/routes_resumes.py` | Several resumes with one default, a short profile (card) of each, and picking the closest one for a job |
+| Interview prep | `prep/`, `api/routes_prep.py`, `frontend/src/pages/InterviewPrep.tsx` | Finds the resume for a job, makes one AI call that writes the questions, answers, gaps and questions to ask, and keeps the newest runs |
 | Chat connectors | `api/routes_mcp.py`, `mcp/`, `keys/store.py`, `oauth/`, `api/routes_oauth.py`, `api/routes_keys.py` | The MCP endpoint and its tools, API keys for Claude Desktop, OAuth sign-in for ChatGPT and Claude on the web |
 | Providers | `llm/*_provider.py`, `factory.py`, `steps.py`, `pricing.py` | Anthropic and OpenAI-compatible adapters, per-step model choice, cost cap |
 | Admin scripts | `admin/`, `scripts/` | Build, migrate, create or reset the owner, publish the site, import local data |
@@ -190,6 +191,16 @@ A second front door for chat assistants. `POST /api/mcp` (`api/routes_mcp.py`) s
 ### Sign-in with OAuth for ChatGPT and Claude
 
 Connectors on the web cannot be given a key, so they sign in instead (`oauth/store.py`, `api/routes_oauth.py`, and a consent page in the website). Four more routes bypass the authorizer because the connector has no login yet: `/.well-known/*` (public discovery metadata, which CloudFront sends to the API at the site root), `/api/oauth/register` (rate-limited, only https or localhost return addresses), `/api/oauth/authorize` and `/api/oauth/token`. Each checks what it is given. The authorize step shows a consent page in the website; **approving** (`/api/oauth/approve`) is behind the normal Cognito sign-in, so only you, with your password and two-step code, can grant access, choosing read-only or read-and-change. The token swap needs a one-time code (5 minutes) and a PKCE secret. Three tables hold this (`OAuthClient`, `OAuthCode`, `OAuthGrant`); a granted connection appears in Settings, Claude access, can be revoked there, and ends 30 days after its last use. It needs your own web address, because the sign-in is anchored to it. See [chatgpt.md](chatgpt.md) and [security.md](security.md).
+
+### Interview Prep
+
+The Interview Prep page turns a job (or notes you paste) and a resume into four things: likely questions from the job description, answers drawn only from the resume, gaps between the resume and the job, and good questions to ask the interviewer. It follows the same pattern as "Make docs", because a run can make two AI calls and the API Lambda stops after 30 seconds.
+
+1. `POST /api/prep` (`api/routes_prep.py`) does only the quick checks: the job exists, there is text to work from, an AI is connected, and some resume can be found. It saves an `InterviewPrep` row with status `generating`, starts the docs worker with `{"task": "prep", "run_id": ...}` (`jobs/dispatch.py`, `start_prep`) and returns 202 with the run's id. Locally and in tests it runs inside the request, as documents do.
+2. The docs worker handler (`handlers/docs_worker.py`) sees `task: "prep"` and calls `execute_prep` (`prep/service.py`). That picks the resume (`prep/resume_source.py`): one you chose, else the resume in the job's own documents folder, else the closest in the library (the same card match used for documents), else the default. An uploaded resume is read once and held on the row only until the run ends. One structured AI call (`prep/generate.py`, the `tailor` model) writes the result. The job text, the pasted text and the resume are marked as data, never instructions, and answers may use only what the resume says; where it says nothing the topic goes under gaps. The run ends `ready`, or `error` with a plain message. Nothing in the worker raises.
+3. The page polls `GET /api/prep/<id>` every two seconds until the run is `ready` or `error`. A run still `generating` after six minutes is reported as timed out, because its worker is gone. Leaving the page does not stop a run, and returning to the job picks it up again.
+
+Runs for a job are listed on the page, newest first, and the newest ten are kept. Notes pasted with no job are stored with no job, never listed, and the newest twenty are kept. Chat assistants can read finished runs with two read-only tools (`list_interview_preps`, `get_interview_prep`); there is no tool that starts one, so a chat can never spend AI budget on it. The text comes back marked as untrusted, because it contains posting text.
 
 ### Resumes and picking one
 
@@ -302,7 +313,7 @@ uv run python scripts/create_owner.py --email ...
 - **Front:** CloudFront, one address. `/` is S3. `/api/*` is API Gateway, which checks the Cognito token.
 - **Code:** API Lambda (512 MB, 30 s). Run worker (1 GB, 15 min). Docs worker (1 GB, 5 min). Ingest (512 MB, 10 min, optional). All arm64, Python 3.12, one shared layer.
 - **Data:** Aurora DSQL for rows. S3 `workspace/` for files, mirrored to `/tmp`. Parameter Store `/jobmecloud/` for keys.
-- **Start work:** the API invokes a worker asynchronously. Optionally, EventBridge Scheduler `jobmecloud-run-HHMM` starts a web-search run, or an emailed report arrives via SES to the ingest function, which starts the run worker.
+- **Start work:** the API invokes a worker asynchronously (Make docs and Interview Prep both use the docs worker). Optionally, EventBridge Scheduler `jobmecloud-run-HHMM` starts a web-search run, or an emailed report arrives via SES to the ingest function, which starts the run worker.
 - **Safety:** one run at a time (heartbeat lock), no worker retries, 90-second time margin, per-run spending cap, $5 budget alert.
 - **Sign-in:** Cognito, password plus required MFA, no sign-up, recovery by script.
 - **DSQL rules:** IAM token, no savepoints, retry on conflict, 3,000 rows per transaction (batch 500), identity `CACHE 1`.
