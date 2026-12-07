@@ -973,20 +973,24 @@ export interface PrepSummary {
   error: string | null
   resume_label: string
   resume_source: string
+  cover_label: string // the cover letter used, or empty
 }
 export interface PrepRun extends PrepSummary {
   content: PrepContent
 }
 
 export const resumeForJob = (jobId: number) =>
-  request<{ found: boolean; label: string | null; source: string | null }>(`/prep/resume-for/${jobId}`)
+  request<{ found: boolean; label: string | null; source: string | null; cover_label: string | null }>(
+    `/prep/resume-for/${jobId}`,
+  )
 
-export function runPrep(args: { jobId?: number; text?: string; resumeId?: string; file?: File }) {
+export function runPrep(args: { jobId?: number; text?: string; resumeId?: string; file?: File; coverFile?: File }) {
   const form = new FormData()
   if (args.jobId !== undefined) form.append('job_id', String(args.jobId))
   if (args.text) form.append('text', args.text)
   if (args.resumeId) form.append('resume_id', args.resumeId)
   if (args.file) form.append('file', args.file)
+  if (args.coverFile) form.append('cover_file', args.coverFile)
   return request<{ id: number; status: PrepSummary['status'] }>('/prep', { method: 'POST', body: form })
 }
 

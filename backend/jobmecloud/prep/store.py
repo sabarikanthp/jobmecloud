@@ -26,9 +26,11 @@ def get_run(session: Session, run_id: int) -> InterviewPrep | None:
 
 
 def create_run(session: Session, *, job_id: int | None, resume_id: str | None, resume_label: str, resume_source: str,
-               context_text: str, resume_text: str | None, now: datetime) -> InterviewPrep:
+               context_text: str, resume_text: str | None, now: datetime, cover_text: str | None = None,
+               cover_label: str = "") -> InterviewPrep:
     run = InterviewPrep(job_id=job_id, created_at=now, resume_id=resume_id, resume_label=resume_label,
-                        resume_source=resume_source, context_text=context_text, resume_text=resume_text)
+                        resume_source=resume_source, context_text=context_text, resume_text=resume_text,
+                        cover_text=cover_text, cover_label=cover_label)
     session.add(run)
     session.commit()
     keep = KEEP_RUNS if job_id is not None else KEEP_PASTE_RUNS
@@ -40,11 +42,12 @@ def create_run(session: Session, *, job_id: int | None, resume_id: str | None, r
 
 
 def finish_run(session: Session, run_id: int, *, content: dict, resume_label: str, resume_source: str, model: str,
-               cost_usd: float) -> InterviewPrep:
+               cost_usd: float, cover_label: str = "") -> InterviewPrep:
     run = session.get(InterviewPrep, run_id)
     run.status, run.error, run.content = "ready", None, content
     run.resume_label, run.resume_source, run.model, run.cost_usd = resume_label, resume_source, model, cost_usd
-    run.context_text = run.resume_text = None
+    run.cover_label = cover_label
+    run.context_text = run.resume_text = run.cover_text = None
     session.add(run)
     session.commit()
     session.refresh(run)
@@ -54,7 +57,7 @@ def finish_run(session: Session, run_id: int, *, content: dict, resume_label: st
 def fail_run(session: Session, run_id: int, error: str) -> InterviewPrep:
     run = session.get(InterviewPrep, run_id)
     run.status, run.error = "error", error
-    run.context_text = run.resume_text = None
+    run.context_text = run.resume_text = run.cover_text = None
     session.add(run)
     session.commit()
     session.refresh(run)

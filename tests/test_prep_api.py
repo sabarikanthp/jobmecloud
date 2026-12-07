@@ -101,7 +101,7 @@ def test_no_resume_returns_409(data_dir):
 def test_empty_description_and_no_text_returns_400(app):
     job = add_job(app.state.engine, description=None)
     r = run(app, job_id=job)
-    assert r.status_code == 400 and "job description" in r.json()["detail"]
+    assert r.status_code == 400 and "no description or notes" in r.json()["detail"]
     assert app.state.provider.calls == []
 
 
@@ -190,3 +190,38 @@ def test_job_status_and_score_unchanged_after_prep(app):
     with Session(app.state.engine) as s:
         j = s.get(Job, job)
         assert j.status == "New" and j.match_score == 80
+
+
+def test_a_job_with_only_notes_is_prepared_from_the_notes(app):
+    job = add_job(app.state.engine, description=None, notes="2026-12-01: POSTING TEXT: Own the Kafka platform.")
+    r = run(app, job_id=job)
+    assert r.status_code == 200 and r.json()["status"] == "ready"
+    assert "Own the Kafka platform." in json.dumps(app.state.provider.calls[0]["messages"])
+
+
+def test_an_uploaded_cover_letter_is_used_and_named(app):
+    r = run(app, text="notes", files={"cover_file": ("letter.txt", b"MY COVER LETTER BODY", "text/plain")})
+    assert r.status_code == 200 and r.json()["cover_label"] == "letter.txt"
+    assert "MY COVER LETTER BODY" in json.dumps(app.state.provider.calls[0]["messages"])
+
+
+def test_the_job_folder_cover_letter_is_found_automatically(app):
+    job = add_job(app.state.engine)
+    put_folder_resume(app, job)
+    (app.state.data_dir / "applications" / "2026-12-01_Acme_Eng" / "cover-letter.md").write_bytes(b"FOLDER LETTER")
+    found = TestClient(app).get(f"/api/prep/resume-for/{job}").json()
+    assert "cover-letter.md" in found["cover_label"]
+    got = run(app, job_id=job)
+    assert "FOLDER LETTER" in json.dumps(app.state.provider.calls[0]["messages"])
+    assert "cover-letter.md" in got.json()["cover_label"]
+
+
+def test_an_unreadable_cover_letter_returns_400(app):
+    r = run(app, text="notes", files={"cover_file": ("old.doc", b"x", "application/msword")})
+    assert r.status_code == 400 and ".docx" in r.json()["detail"]
+
+
+def test_no_cover_letter_gives_an_empty_label(app):
+    job = add_job(app.state.engine)
+    assert TestClient(app).get(f"/api/prep/resume-for/{job}").json()["cover_label"] is None
+    assert run(app, job_id=job).json()["cover_label"] == ""

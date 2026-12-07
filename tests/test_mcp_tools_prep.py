@@ -51,6 +51,7 @@ def test_get_interview_prep_returns_the_sections(client, key):
     assert plain(out["content"]["questions"][0]["answer"]) == "Built X"
     assert plain(out["content"]["gaps"][0]["requirement"]) == "Kafka"
     assert plain(out["content"]["ask_them"][0]["question"]) == "Team?"
+    assert "cover_label" in out
 
 
 def test_prep_text_is_marked_untrusted(client, key):

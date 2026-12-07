@@ -4,7 +4,7 @@ from docx_fixtures import make_resume_docx
 
 from jobmecloud.config.profile import MasterResume
 from jobmecloud.db.models import Job
-from jobmecloud.prep.resume_source import find_resume
+from jobmecloud.prep.resume_source import find_cover_letter, find_resume
 from jobmecloud.resumes.store import add_resume
 
 NOW = datetime(2026, 11, 12, tzinfo=timezone.utc)
@@ -75,3 +75,18 @@ def test_pick_result_used_when_no_folder_resume(data_dir):
 def test_no_job_uses_the_default(data_dir):
     library(data_dir, "Main", "LIBRARY TEXT", default=True)
     assert find_resume(data_dir, None, resume_id=None).source == "default"
+
+
+def test_cover_letter_is_read_from_the_job_folder(data_dir):
+    job = job_in(data_dir, files={"cover-letter.docx": make_resume_docx()})
+    found = find_cover_letter(data_dir, job)
+    assert found.source == "job_folder" and "cover-letter.docx" in found.label and "Jordan Example" in found.text
+
+
+def test_no_cover_letter_in_the_folder_or_no_folder_is_none(data_dir):
+    assert find_cover_letter(data_dir, job_in(data_dir, files={"resume.txt": b"R"})) is None
+    assert find_cover_letter(data_dir, None) is None
+
+
+def test_cover_letter_outside_the_applications_dir_is_ignored(data_dir):
+    assert find_cover_letter(data_dir, job_in(data_dir, files={"cover-letter.md": b"SECRET"}, outside=True)) is None

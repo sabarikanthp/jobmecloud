@@ -15,7 +15,7 @@ from jobmecloud.llm.pricing import CostTracker
 from jobmecloud.llm.steps import StepNotConfiguredError, provider_for_step
 from jobmecloud.llm.types import Provider
 from jobmecloud.prep.generate import PrepInputError, generate_prep
-from jobmecloud.prep.resume_source import FoundResume, find_resume
+from jobmecloud.prep.resume_source import FoundResume, find_cover_letter, find_resume
 from jobmecloud.prep.store import fail_run, finish_run, get_run
 from jobmecloud.resumes import context as resume_context
 from jobmecloud.resumes.store import default_entry
@@ -25,13 +25,18 @@ NO_RESUME_COPY = "No resume found. Upload one to continue."
 
 
 def build_context(job: Job | None, text: str) -> str:
-    """The job's posting, or the pasted notes, or both. Empty when there is nothing to prepare from."""
-    parts = []
+    """What the AI is told about the job: its description, then your notes on it (a posting saved there counts), then
+    anything pasted. Empty when there is nothing to prepare from."""
+    body = []
     if job is not None and (job.description or "").strip():
-        parts.append(f"Title: {job.title}\nCompany: {job.employer}\n{job.description.strip()}")
+        body.append(job.description.strip())
+    if job is not None and (job.notes or "").strip():
+        body.append(f"Your notes on this job:\n{job.notes.strip()}")
     if text.strip():
-        parts.append(("Extra notes from the candidate:\n" if parts else "") + text.strip())
-    return "\n\n".join(parts)
+        body.append(("Extra notes from the candidate:\n" if job is not None else "") + text.strip())
+    if job is not None and body:
+        body[0] = f"Title: {job.title}\nCompany: {job.employer}\n{body[0]}"
+    return "\n\n".join(body)
 
 
 def _find(data_dir: Path, job: Job | None, resume_id: str | None, provider: Provider, model: str,
@@ -65,10 +70,12 @@ def execute_prep(data_dir: Path, engine, run_id: int, provider_builder: Callable
             if found is None:
                 fail_run(session, run_id, NO_RESUME_COPY)
                 return
+            cover = (FoundResume(run.cover_text, run.cover_label, "uploaded") if run.cover_text
+                     else find_cover_letter(data_dir, job))
             content = generate_prep(provider, model, context=run.context_text or "", resume_text=found.text,
-                                    costs=costs)
+                                    cover_text=cover.text if cover else "", costs=costs)
             finish_run(session, run_id, content=content, resume_label=found.label, resume_source=found.source,
-                       model=model, cost_usd=costs.cost)
+                       model=model, cost_usd=costs.cost, cover_label=cover.label if cover else "")
         except (PrepInputError, StepNotConfiguredError) as e:
             fail_run(session, run_id, str(e))
         except Exception as e:

@@ -88,7 +88,7 @@ def get_interview_prep(ctx: ToolContext, args: dict):
         raise ToolError(NO_RUN_COPY)  # a paste-text run belongs to no job and is never shared
     if run["status"] != "ready":
         raise ToolError("That prep run is not ready.")
-    return {k: run[k] for k in ("id", "created_at", "resume_label", "resume_source", "content")}
+    return {k: run[k] for k in ("id", "created_at", "resume_label", "resume_source", "cover_label", "content")}
 
 
 @tool("get_resume_context", "The owner's profile, search preferences, uploaded resumes and the text of a resume "
