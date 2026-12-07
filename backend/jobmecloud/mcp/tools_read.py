@@ -69,6 +69,21 @@ def get_job(ctx: ToolContext, args: dict):
     return ctx.call("GET", f"/api/jobs/{parse_job_ref(args.get('job'))}")
 
 
+@tool("list_interview_preps", "Read-only. The owner's saved Interview Prep runs for one job, newest first (id, date, "
+                              "which resume was used). Open one with get_interview_prep.",
+      {"type": "object", "properties": {"job": JOB_ARG}, "required": ["job"]})
+def list_interview_preps(ctx: ToolContext, args: dict):
+    return ctx.call("GET", f"/api/jobs/{parse_job_ref(args.get('job'))}/prep")
+
+
+@tool("get_interview_prep", "Read-only. One saved Interview Prep run: likely questions with answers drawn from the "
+                            "owner's resume, gaps in the resume, and questions to ask the interviewer.",
+      {"type": "object", "properties": {"run_id": {"description": "A run id from list_interview_preps.",
+                                                   "type": ["integer", "string"]}}, "required": ["run_id"]})
+def get_interview_prep(ctx: ToolContext, args: dict):
+    return ctx.call("GET", f"/api/prep/{parse_id(args.get('run_id'), 'run id')}")
+
+
 @tool("get_resume_context", "The owner's profile, search preferences, uploaded resumes and the text of a resume "
                             "(the default one unless resume_id is given).",
       {"type": "object", "properties": {"resume_id": {"type": "string"}}}, wrap=False)
