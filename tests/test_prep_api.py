@@ -32,9 +32,17 @@ def app(data_dir):
         yield c.app
 
 
-def run(app, **form):
+def start(app, **form):
     files = form.pop("files", None)
     return TestClient(app).post("/api/prep", data={k: str(v) for k, v in form.items()}, files=files)
+
+
+def run(app, **form):
+    """Queue a run and open it: in tests the worker finishes inside the request. A refused start is returned as is."""
+    r = start(app, **form)
+    if r.status_code not in (200, 202):
+        return r
+    return TestClient(app).get(f"/api/prep/{r.json()['id']}")
 
 
 def put_folder_resume(app, job_id, name="resume.docx", data=None):
@@ -56,6 +64,7 @@ def test_prep_for_a_job_uses_the_job_folder_resume_and_saves_a_run(app):
     body = r.json()
     assert body["resume_source"] == "job_folder" and body["id"] and body["content"]["questions"][0]["answer"] == "Built X"
     assert "Jordan Example" in json.dumps(app.state.provider.calls[0]["messages"])
+    assert body["status"] == "ready"
     listed = TestClient(app).get(f"/api/jobs/{job}/prep").json()
     assert [x["id"] for x in listed] == [body["id"]]
     assert "content" not in listed[0]
@@ -63,10 +72,13 @@ def test_prep_for_a_job_uses_the_job_folder_resume_and_saves_a_run(app):
     assert opened["content"]["gaps"][0]["requirement"] == "Kafka"
 
 
-def test_prep_without_a_job_is_not_saved(app):
+def test_prep_without_a_job_has_no_job_and_is_never_listed(app):
+    job = add_job(app.state.engine)
     r = run(app, text="Recruiter says: Staff engineer, lots of Kafka")
-    assert r.status_code == 200 and r.json()["id"] is None and r.json()["resume_source"] == "default"
+    assert r.status_code == 200 and r.json()["job_id"] is None and r.json()["status"] == "ready"
+    assert r.json()["resume_source"] == "default"
     assert "Kafka" in json.dumps(app.state.provider.calls[0]["messages"])
+    assert TestClient(app).get(f"/api/jobs/{job}/prep").json() == []
 
 
 def test_uploaded_resume_is_used_and_not_added_to_the_library(app):
@@ -98,13 +110,14 @@ def test_unreadable_upload_returns_400(app):
     assert r.status_code == 400 and ".docx" in r.json()["detail"]
 
 
-def test_provider_error_returns_502_and_saves_nothing(data_dir):
+def test_provider_error_leaves_a_failed_run_with_a_message_and_no_content(data_dir):
     app = make(data_dir, raises=ProviderAuthError("bad key"))
     with TestClient(app):
         job = add_job(app.state.engine)
         r = run(app, job_id=job)
-        assert r.status_code == 502
-        assert TestClient(app).get(f"/api/jobs/{job}/prep").json() == []
+        assert r.status_code == 200 and r.json()["status"] == "error" and r.json()["error"] and r.json()["content"] == {}
+        listed = TestClient(app).get(f"/api/jobs/{job}/prep").json()
+        assert [x["status"] for x in listed] == ["error"]
 
 
 def test_resume_for_reports_found_and_not_found(app):
@@ -122,6 +135,53 @@ def test_unknown_job_and_run_return_404(app):
     assert c.get("/api/jobs/999/prep").status_code == 404
     assert c.get("/api/prep/999").status_code == 404
     assert run(app, job_id=999).status_code == 404
+
+
+def test_start_returns_the_id_and_status_without_the_content(app):
+    r = start(app, text="notes")
+    assert r.status_code == 200 and set(r.json()) == {"id", "status"} and r.json()["status"] == "ready"
+
+
+def test_a_real_queue_returns_202_and_the_run_waits_as_generating(app):
+    class Queue:
+        synchronous_docs = False
+        started: list = []
+
+        def start_prep(self, run_id):
+            self.started.append(run_id)
+
+    app.state.dispatcher = Queue()
+    r = start(app, text="notes")
+    assert r.status_code == 202 and r.json()["status"] == "generating" and Queue.started == [r.json()["id"]]
+    assert app.state.provider.calls == []
+    assert TestClient(app).get(f"/api/prep/{r.json()['id']}").json()["status"] == "generating"
+
+
+def test_a_queue_that_cannot_start_fails_the_run_and_says_so(app):
+    class Broken:
+        synchronous_docs = False
+
+        def start_prep(self, run_id):
+            raise RuntimeError("no worker")
+
+    app.state.dispatcher = Broken()
+    job = add_job(app.state.engine)
+    r = start(app, job_id=job)
+    assert r.status_code == 502 and "could not be started" in r.json()["detail"]
+    assert TestClient(app).get(f"/api/jobs/{job}/prep").json()[0]["status"] == "error"
+
+
+def test_a_run_stuck_generating_is_reported_as_timed_out(app):
+    from datetime import datetime, timedelta, timezone
+
+    from jobmecloud.prep.store import create_run
+
+    job = add_job(app.state.engine)
+    with Session(app.state.engine) as s:
+        old = create_run(s, job_id=job, resume_id=None, resume_label="Main", resume_source="default",
+                         context_text="x", resume_text=None, now=datetime.now(timezone.utc) - timedelta(minutes=10)).id
+    got = TestClient(app).get(f"/api/prep/{old}").json()
+    assert got["status"] == "error" and "timed out" in got["error"]
 
 
 def test_job_status_and_score_unchanged_after_prep(app):

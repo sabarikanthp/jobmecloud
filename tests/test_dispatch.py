@@ -136,3 +136,11 @@ def test_make_docs_refuses_a_resume_that_is_not_in_the_library_before_dispatch(c
     r = client.post(f"/api/jobs/{job_id}/docs", json={"resume_id": "nope"})
     assert r.status_code == 400 and "library" in r.json()["detail"].lower()
     assert client.app.state.dispatcher.docs == []
+
+
+def test_lambda_dispatcher_starts_interview_prep_on_the_docs_worker():
+    lam = MagicMock()
+    LambdaDispatcher(lam, run_function="run-fn", docs_function="docs-fn").start_prep(9)
+    kwargs = lam.invoke.call_args.kwargs
+    assert kwargs["FunctionName"] == "docs-fn" and kwargs["InvocationType"] == "Event"
+    assert json.loads(kwargs["Payload"]) == {"task": "prep", "run_id": 9}

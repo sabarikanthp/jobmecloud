@@ -82,3 +82,26 @@ def test_docs_worker_starts_from_the_resume_it_was_told_to_use(data_dir, engine,
     docs_worker.handler({"task": "docs", "job_id": job_id, "options": {"resume_id": chosen.id}}, Ctx())
     assert job_of(engine, job_id).docs_status == "ready"
     assert "THE OTHER RESUME SUMMARY" in provider.calls[0]["messages"][0]["content"]
+
+
+def test_docs_worker_runs_interview_prep_when_the_task_is_prep(data_dir, engine, monkeypatch):
+    import json
+
+    from jobmecloud.prep.service import build_context
+    from jobmecloud.prep.store import create_run, get_run
+
+    ready_profile(data_dir)
+    job_id = add_job(engine)
+    reply = json.dumps({"questions": [{"question": "Q", "why_asked": "w", "answer": "A"}], "gaps": [], "ask_them": []})
+    provider = FakeProvider(replies=[reply])
+    monkeypatch.setattr(docs_worker, "build_provider", lambda cfg: provider)
+    with Session(engine) as s:
+        run_id = create_run(s, job_id=job_id, resume_id=None, resume_label="Main", resume_source="default",
+                            context_text=build_context(s.get(Job, job_id), ""), resume_text=None,
+                            now=datetime.now(timezone.utc)).id
+
+    docs_worker.handler({"task": "prep", "run_id": run_id}, Ctx())
+
+    with Session(engine) as s:
+        assert get_run(s, run_id).status == "ready"
+    assert job_of(engine, job_id).docs_status is None  # the docs fields are untouched

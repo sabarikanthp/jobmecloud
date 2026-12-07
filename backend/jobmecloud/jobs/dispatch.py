@@ -22,6 +22,8 @@ class Dispatcher(Protocol):
 
     def start_docs(self, job_id: int, options: dict) -> None: ...
 
+    def start_prep(self, run_id: int) -> None: ...
+
 
 class LambdaDispatcher:
     """Invoke the worker Lambdas asynchronously: the request returns while they work."""
@@ -46,6 +48,11 @@ class LambdaDispatcher:
         if not self.docs_function:
             raise RuntimeError("No docs worker is configured (JOBMECLOUD_DOCS_FUNCTION).")
         self._invoke(self.docs_function, {"task": "docs", "job_id": job_id, "options": options})
+
+    def start_prep(self, run_id: int) -> None:
+        if not self.docs_function:
+            raise RuntimeError("No docs worker is configured (JOBMECLOUD_DOCS_FUNCTION).")
+        self._invoke(self.docs_function, {"task": "prep", "run_id": run_id})  # the docs worker also prepares interviews
 
 
 class ThreadDispatcher:
@@ -72,3 +79,6 @@ class ThreadDispatcher:
 
     def start_docs(self, job_id: int, options: dict) -> None:
         raise NotImplementedError("Documents are written inside the request when synchronous_docs is true")
+
+    def start_prep(self, run_id: int) -> None:
+        raise NotImplementedError("Interview prep runs inside the request when synchronous_docs is true")

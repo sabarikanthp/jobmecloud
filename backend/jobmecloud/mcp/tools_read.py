@@ -22,6 +22,7 @@ def parse_id(value: object, what: str = "id") -> int:
         raise ToolError(f"Give the {what} as a number.")
     return found
 
+NO_RUN_COPY = "No prep run with that id"
 JOB_ARG = {"description": "A job id, or the text copied with Copy for Claude, e.g. 'JobMe job 123: Acme – Staff Engineer'.",
            "type": ["integer", "string"]}
 
@@ -73,7 +74,8 @@ def get_job(ctx: ToolContext, args: dict):
                               "which resume was used). Open one with get_interview_prep.",
       {"type": "object", "properties": {"job": JOB_ARG}, "required": ["job"]})
 def list_interview_preps(ctx: ToolContext, args: dict):
-    return ctx.call("GET", f"/api/jobs/{parse_job_ref(args.get('job'))}/prep")
+    runs = ctx.call("GET", f"/api/jobs/{parse_job_ref(args.get('job'))}/prep")
+    return [{k: r[k] for k in ("id", "created_at", "resume_label", "resume_source")} for r in runs if r["status"] == "ready"]
 
 
 @tool("get_interview_prep", "Read-only. One saved Interview Prep run: likely questions with answers drawn from the "
@@ -81,7 +83,12 @@ def list_interview_preps(ctx: ToolContext, args: dict):
       {"type": "object", "properties": {"run_id": {"description": "A run id from list_interview_preps.",
                                                    "type": ["integer", "string"]}}, "required": ["run_id"]})
 def get_interview_prep(ctx: ToolContext, args: dict):
-    return ctx.call("GET", f"/api/prep/{parse_id(args.get('run_id'), 'run id')}")
+    run = ctx.call("GET", f"/api/prep/{parse_id(args.get('run_id'), 'run id')}")
+    if run["job_id"] is None:
+        raise ToolError(NO_RUN_COPY)  # a paste-text run belongs to no job and is never shared
+    if run["status"] != "ready":
+        raise ToolError("That prep run is not ready.")
+    return {k: run[k] for k in ("id", "created_at", "resume_label", "resume_source", "content")}
 
 
 @tool("get_resume_context", "The owner's profile, search preferences, uploaded resumes and the text of a resume "

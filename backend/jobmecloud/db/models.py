@@ -87,10 +87,15 @@ class Interview(SQLModel, table=True):
 
 class InterviewPrep(SQLModel, table=True):
     id: int | None = pk_column()
-    job_id: int = fk("job.id")
+    job_id: int | None = fk("job.id", optional=True)  # none for a paste-text run
     created_at: datetime
-    resume_label: str
-    resume_source: str  # job_folder / library_match / default / uploaded
+    status: str = "generating"  # generating / ready / error
+    error: str | None = None
+    resume_id: str | None = None  # a library resume the owner chose
+    resume_label: str = ""
+    resume_source: str = ""  # job_folder / library_match / default / uploaded
+    context_text: str | None = None  # the job or pasted text; held only until the run finishes
+    resume_text: str | None = None  # an uploaded resume's text; held only until the run finishes
     content: Any = Field(default_factory=dict, sa_column=Column(JSON))  # questions, gaps, ask_them
     model: str = ""
     cost_usd: float = 0.0
