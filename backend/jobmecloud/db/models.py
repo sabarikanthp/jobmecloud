@@ -85,6 +85,17 @@ class Interview(SQLModel, table=True):
     notes: str | None = None
 
 
+class InterviewPrep(SQLModel, table=True):
+    id: int | None = pk_column()
+    job_id: int = fk("job.id")
+    created_at: datetime
+    resume_label: str
+    resume_source: str  # job_folder / library_match / default / uploaded
+    content: Any = Field(default_factory=dict, sa_column=Column(JSON))  # questions, gaps, ask_them
+    model: str = ""
+    cost_usd: float = 0.0
+
+
 class Contact(SQLModel, table=True):
     id: int | None = pk_column()
     job_id: int | None = fk("job.id", optional=True)
