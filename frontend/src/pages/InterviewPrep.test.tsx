@@ -20,6 +20,9 @@ vi.mock('../api.ts', async (importOriginal) => ({
 
 const RUN: PrepRun = {
   id: 5,
+  job_id: 7,
+  status: 'ready',
+  error: null,
   created_at: '2026-12-01T10:00:00Z',
   resume_label: "This job's resume (resume.docx)",
   resume_source: 'job_folder',
@@ -67,7 +70,7 @@ beforeEach(() => {
   } as never)
   vi.mocked(resumeForJob).mockReset().mockResolvedValue({ found: true, label: "This job's resume (resume.docx)", source: 'job_folder' })
   vi.mocked(listPrepRuns).mockReset().mockResolvedValue([])
-  vi.mocked(runPrep).mockReset().mockResolvedValue(RUN)
+  vi.mocked(runPrep).mockReset().mockResolvedValue({ id: 5, status: 'ready' })
   vi.mocked(getPrepRun).mockReset().mockResolvedValue(RUN)
 })
 afterEach(async () => {
@@ -115,7 +118,8 @@ describe('Interview Prep', () => {
     await click(button('Paste text'))
     expect(button('Run').disabled).toBe(true)
     await setValue(container.querySelector('textarea') as HTMLTextAreaElement, 'Recruiter notes: Kafka heavy')
-    vi.mocked(runPrep).mockResolvedValue({ ...RUN, id: null })
+    vi.mocked(runPrep).mockResolvedValue({ id: 6, status: 'ready' })
+    vi.mocked(getPrepRun).mockResolvedValue({ ...RUN, id: 6, job_id: null })
     await click(button('Run'))
     expect(runPrep).toHaveBeenCalledWith({ text: 'Recruiter notes: Kafka heavy', resumeId: undefined, file: undefined })
     expect(text()).toContain('Not saved')
@@ -123,8 +127,8 @@ describe('Interview Prep', () => {
 
   it('lists previous runs and opens one read-only', async () => {
     vi.mocked(listPrepRuns).mockResolvedValue([
-      { id: 5, created_at: '2026-12-01T10:00:00Z', resume_label: 'Main', resume_source: 'default' },
-      { id: 4, created_at: '2026-11-30T10:00:00Z', resume_label: 'Older', resume_source: 'default' },
+      { id: 5, job_id: 7, status: 'ready', error: null, created_at: '2026-12-01T10:00:00Z', resume_label: 'Main', resume_source: 'default' },
+      { id: 4, job_id: 7, status: 'ready', error: null, created_at: '2026-11-30T10:00:00Z', resume_label: 'Older', resume_source: 'default' },
     ])
     await mount('#/interview-prep/7')
     expect(getPrepRun).toHaveBeenCalledWith(5) // the latest is shown on opening
@@ -136,7 +140,7 @@ describe('Interview Prep', () => {
   })
 
   it('shows a nothing-found message when every section is empty', async () => {
-    vi.mocked(runPrep).mockResolvedValue(EMPTY)
+    vi.mocked(getPrepRun).mockResolvedValue(EMPTY)
     await mount('#/interview-prep/7')
     await click(button('Run'))
     expect(text()).toContain('Nothing came back')
@@ -145,7 +149,7 @@ describe('Interview Prep', () => {
   it('does not show a late run from the previous job after switching jobs', async () => {
     vi.mocked(listJobs).mockResolvedValue({ total: 2, rows: [{ id: 7, employer: 'Acme', title: 'DE' }, { id: 8, employer: 'Beta', title: 'PM' }] } as never)
     let release: (r: PrepRun) => void = () => {}
-    vi.mocked(listPrepRuns).mockImplementation(async (id) => (id === 7 ? [{ id: 5, created_at: RUN.created_at, resume_label: 'Main', resume_source: 'default' }] : []))
+    vi.mocked(listPrepRuns).mockImplementation(async (id) => (id === 7 ? [{ id: 5, job_id: 7, status: 'ready', error: null, created_at: RUN.created_at, resume_label: 'Main', resume_source: 'default' }] : []))
     vi.mocked(getPrepRun).mockImplementation(() => new Promise((r) => (release = r)))
     await mount('#/interview-prep/7')
     await setValue(jobSelect(), '8')
@@ -155,12 +159,12 @@ describe('Interview Prep', () => {
 
   it('locks the job choice while a run is in progress and ignores a result for another job', async () => {
     vi.mocked(listJobs).mockResolvedValue({ total: 2, rows: [{ id: 7, employer: 'Acme', title: 'DE' }, { id: 8, employer: 'Beta', title: 'PM' }] } as never)
-    let finish: (r: PrepRun) => void = () => {}
+    let finish: (r: { id: number; status: string }) => void = () => {}
     vi.mocked(runPrep).mockImplementation(() => new Promise((r) => (finish = r)))
     await mount('#/interview-prep/7')
     await click(button('Run'))
     expect(jobSelect().disabled).toBe(true)
-    await act(async () => finish(RUN))
+    await act(async () => finish({ id: 5, status: 'ready' }))
     expect(jobSelect().disabled).toBe(false)
   })
 
@@ -186,5 +190,45 @@ describe('Interview Prep', () => {
     vi.mocked(resumeForJob).mockResolvedValue({ found: true, label: 'Main', source: 'default' })
     await mount('#/interview-prep/7')
     expect(text()).toContain('Resume: Main (your default; the closest of your resumes may be used)')
+  })
+
+  it('shows Preparing while a run is queued and fills in the result when it is ready', async () => {
+    vi.useFakeTimers()
+    try {
+      vi.mocked(runPrep).mockResolvedValue({ id: 5, status: 'generating' })
+      vi.mocked(getPrepRun).mockResolvedValueOnce({ ...RUN, status: 'generating', content: { questions: [], gaps: [], ask_them: [] } })
+      await mount('#/interview-prep/7')
+      await click(button('Run'))
+      expect(text()).toContain('Preparing')
+      expect(button('Preparing…').disabled).toBe(true)
+      await act(async () => void (await vi.advanceTimersByTimeAsync(2500)))
+      expect(text()).toContain('Tell me about pipelines')
+      expect(text()).not.toContain('This can take a minute')
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
+  it('shows why a run failed and lets you run again', async () => {
+    vi.mocked(runPrep).mockResolvedValue({ id: 5, status: 'error' })
+    vi.mocked(getPrepRun).mockResolvedValue({ ...RUN, status: 'error', error: 'The AI is down.', content: { questions: [], gaps: [], ask_them: [] } })
+    await mount('#/interview-prep/7')
+    await click(button('Run'))
+    expect(text()).toContain('The AI is down.')
+    expect(button('Run again').disabled).toBe(false)
+  })
+
+  it('keeps polling a run that was still preparing when the page was opened', async () => {
+    vi.useFakeTimers()
+    try {
+      vi.mocked(listPrepRuns).mockResolvedValue([{ id: 5, job_id: 7, status: 'generating', error: null, created_at: RUN.created_at, resume_label: 'Main', resume_source: 'default' }])
+      vi.mocked(getPrepRun).mockResolvedValueOnce({ ...RUN, status: 'generating', content: { questions: [], gaps: [], ask_them: [] } })
+      await mount('#/interview-prep/7')
+      expect(text()).toContain('Preparing')
+      await act(async () => void (await vi.advanceTimersByTimeAsync(2500)))
+      expect(text()).toContain('Tell me about pipelines')
+    } finally {
+      vi.useRealTimers()
+    }
   })
 })

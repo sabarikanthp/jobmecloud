@@ -20,6 +20,7 @@ import PrepResult from './PrepResult.tsx'
 // actually interviewing for come first, so a long list of New jobs can never push them out of the dropdown.
 const ACTIVE_STATUSES = ['Interviewing', 'Offer', 'Applied']
 const OTHER_OPEN_STATUSES = ['New', 'Ready']
+const POLL_MS = 2000
 type Mode = 'job' | 'text'
 type Found = { found: boolean; label: string | null; source: string | null } | null
 type JobOption = { id: number; employer: string; title: string }
@@ -37,7 +38,7 @@ export default function InterviewPrep() {
   const [file, setFile] = useState<File | undefined>()
   const [runs, setRuns] = useState<PrepSummary[]>([])
   const [run, setRun] = useState<PrepRun | null>(null)
-  const [busy, setBusy] = useState(false)
+  const [starting, setStarting] = useState(false)
   const [error, setError] = useState('')
 
   useEffect(() => {
@@ -95,20 +96,42 @@ export default function InterviewPrep() {
     }
   }, [jobId])
 
+  // A queued run finishes in a worker, so ask for it again until it is ready or has failed. Leaving the page, or
+  // choosing another job, stops the asking; the run itself carries on.
+  const waiting = run?.status === 'generating' ? run.id : null
+  useEffect(() => {
+    if (waiting === null) return
+    let live = true
+    const timer = setTimeout(async () => {
+      try {
+        const latest = await getPrepRun(waiting)
+        if (!live) return
+        setRun(latest)
+        if (latest.status !== 'generating' && latest.job_id !== null) setRuns(await listPrepRuns(latest.job_id))
+      } catch (e) {
+        if (live) setError(errorText(e))
+      }
+    }, POLL_MS)
+    return () => {
+      live = false
+      clearTimeout(timer)
+    }
+  }, [waiting, run])
+
   async function start() {
-    setBusy(true)
+    setStarting(true)
     setError('')
     const started = jobId
     try {
       const picked = resumeId || undefined
-      const result = await runPrep(mode === 'job' ? { jobId: started!, resumeId: picked, file } : { text, resumeId: picked, file })
+      const queued = await runPrep(mode === 'job' ? { jobId: started!, resumeId: picked, file } : { text, resumeId: picked, file })
       if (mode === 'job' && currentJob.current !== started) return // the job was changed meanwhile
-      setRun(result)
+      setRun(await getPrepRun(queued.id))
       if (mode === 'job') setRuns(await listPrepRuns(started!))
     } catch (e) {
       setError(errorText(e))
     } finally {
-      setBusy(false)
+      setStarting(false)
     }
   }
 
@@ -127,10 +150,10 @@ export default function InterviewPrep() {
     <section>
       <h1>Interview Prep</h1>
       <div className="row">
-        <button type="button" className={mode === 'job' ? 'primary' : ''} disabled={busy} onClick={() => setMode('job')}>
+        <button type="button" className={mode === 'job' ? 'primary' : ''} disabled={starting} onClick={() => setMode('job')}>
           Job
         </button>
-        <button type="button" className={mode === 'text' ? 'primary' : ''} disabled={busy} onClick={() => setMode('text')}>
+        <button type="button" className={mode === 'text' ? 'primary' : ''} disabled={starting} onClick={() => setMode('text')}>
           Paste text
         </button>
       </div>
@@ -139,7 +162,7 @@ export default function InterviewPrep() {
         {mode === 'job' ? (
           <label>
             Which job are you preparing for?
-            <select aria-label="Job" value={jobId ?? ''} disabled={busy} onChange={(e) => setJobId(e.target.value ? Number(e.target.value) : null)}>
+            <select aria-label="Job" value={jobId ?? ''} disabled={starting} onChange={(e) => setJobId(e.target.value ? Number(e.target.value) : null)}>
               <option value="">Choose a job…</option>
               {jobs.map((j) => (
                 <option key={j.id} value={j.id}>
@@ -182,8 +205,8 @@ export default function InterviewPrep() {
         {mode === 'text' && <p className="help">Without an upload, your default resume is used. This run is not saved.</p>}
 
         <div className="row">
-          <button type="button" className="primary" disabled={!ready || busy} onClick={() => void start()}>
-            {busy ? 'Preparing…' : run && mode === 'job' ? 'Run again' : 'Run'}
+          <button type="button" className="primary" disabled={!ready || starting || waiting !== null} onClick={() => void start()}>
+            {starting || waiting !== null ? 'Preparing…' : run && mode === 'job' ? 'Run again' : 'Run'}
           </button>
         </div>
         {error && <div className="result bad">{error}</div>}
@@ -193,9 +216,13 @@ export default function InterviewPrep() {
         <>
           <p className="muted">
             Resume used: {run.resume_label}
-            {run.id === null ? ' · Not saved' : ` · ${fmtDate(run.created_at)}`}
+            {run.job_id === null ? ' · Not saved' : ` · ${fmtDate(run.created_at)}`}
           </p>
-          <PrepResult content={run.content} />
+          {run.status === 'generating' && (
+            <p className="muted">Preparing… This can take a minute. You can leave this page; it keeps going.</p>
+          )}
+          {run.status === 'error' && <div className="result bad">{run.error || 'Preparing failed. Please try again.'}</div>}
+          {run.status === 'ready' && <PrepResult content={run.content} />}
         </>
       )}
 
@@ -207,6 +234,8 @@ export default function InterviewPrep() {
               <li key={r.id}>
                 <button type="button" className="link" onClick={() => void open(r.id)}>
                   {fmtDate(r.created_at)} · {r.resume_label}
+                  {r.status === 'generating' && ' · preparing…'}
+                  {r.status === 'error' && ' · failed'}
                 </button>
               </li>
             ))}

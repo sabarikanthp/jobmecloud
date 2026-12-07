@@ -967,12 +967,14 @@ export interface PrepContent {
 }
 export interface PrepSummary {
   id: number
+  job_id: number | null // none for a paste-text run, which is never listed or kept for long
   created_at: string
+  status: 'generating' | 'ready' | 'error'
+  error: string | null
   resume_label: string
   resume_source: string
 }
-export interface PrepRun extends Omit<PrepSummary, 'id'> {
-  id: number | null
+export interface PrepRun extends PrepSummary {
   content: PrepContent
 }
 
@@ -985,7 +987,7 @@ export function runPrep(args: { jobId?: number; text?: string; resumeId?: string
   if (args.text) form.append('text', args.text)
   if (args.resumeId) form.append('resume_id', args.resumeId)
   if (args.file) form.append('file', args.file)
-  return request<PrepRun>('/prep', { method: 'POST', body: form })
+  return request<{ id: number; status: PrepSummary['status'] }>('/prep', { method: 'POST', body: form })
 }
 
 export const listPrepRuns = (jobId: number) => request<PrepSummary[]>(`/jobs/${jobId}/prep`)
