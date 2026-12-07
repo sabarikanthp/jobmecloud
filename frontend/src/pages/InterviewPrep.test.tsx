@@ -1,13 +1,15 @@
 import { act } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { getPrepRun, listJobs, listPrepRuns, resumeForJob, runPrep, type PrepRun } from '../api.ts'
+import { getJob, getPrepRun, listJobs, listPrepRuns, listResumes, resumeForJob, runPrep, type PrepRun } from '../api.ts'
 import { NavProvider } from '../nav.tsx'
 import InterviewPrep from './InterviewPrep.tsx'
 
 vi.mock('../api.ts', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../api.ts')>()),
   listJobs: vi.fn(),
+  getJob: vi.fn(),
+  listResumes: vi.fn(),
   resumeForJob: vi.fn(),
   runPrep: vi.fn(),
   listPrepRuns: vi.fn(),
@@ -55,6 +57,14 @@ const jobSelect = () => container.querySelector('select[aria-label="Job"]') as H
 
 beforeEach(() => {
   vi.mocked(listJobs).mockReset().mockResolvedValue({ total: 1, rows: [{ id: 7, employer: 'Acme', title: 'Data Engineer' }] } as never)
+  vi.mocked(getJob).mockReset()
+  vi.mocked(listResumes).mockReset().mockResolvedValue({
+    default_id: 'r1',
+    resumes: [
+      { id: 'r1', name: 'Main', is_default: true },
+      { id: 'r2', name: 'Other', is_default: false },
+    ],
+  } as never)
   vi.mocked(resumeForJob).mockReset().mockResolvedValue({ found: true, label: "This job's resume (resume.docx)", source: 'job_folder' })
   vi.mocked(listPrepRuns).mockReset().mockResolvedValue([])
   vi.mocked(runPrep).mockReset().mockResolvedValue(RUN)
@@ -85,7 +95,7 @@ describe('Interview Prep', () => {
   it('Run sends the job id and shows questions, gaps and questions to ask', async () => {
     await mount('#/interview-prep/7')
     await click(button('Run'))
-    expect(runPrep).toHaveBeenCalledWith({ jobId: 7, file: undefined })
+    expect(runPrep).toHaveBeenCalledWith({ jobId: 7, resumeId: undefined, file: undefined })
     for (const s of ['Tell me about pipelines', 'Built X at Acme', 'Kafka', 'Mention Kinesis', 'How is the team split?']) {
       expect(text()).toContain(s)
     }
@@ -107,7 +117,7 @@ describe('Interview Prep', () => {
     await setValue(container.querySelector('textarea') as HTMLTextAreaElement, 'Recruiter notes: Kafka heavy')
     vi.mocked(runPrep).mockResolvedValue({ ...RUN, id: null })
     await click(button('Run'))
-    expect(runPrep).toHaveBeenCalledWith({ text: 'Recruiter notes: Kafka heavy', file: undefined })
+    expect(runPrep).toHaveBeenCalledWith({ text: 'Recruiter notes: Kafka heavy', resumeId: undefined, file: undefined })
     expect(text()).toContain('Not saved')
   })
 
@@ -130,5 +140,51 @@ describe('Interview Prep', () => {
     await mount('#/interview-prep/7')
     await click(button('Run'))
     expect(text()).toContain('Nothing came back')
+  })
+
+  it('does not show a late run from the previous job after switching jobs', async () => {
+    vi.mocked(listJobs).mockResolvedValue({ total: 2, rows: [{ id: 7, employer: 'Acme', title: 'DE' }, { id: 8, employer: 'Beta', title: 'PM' }] } as never)
+    let release: (r: PrepRun) => void = () => {}
+    vi.mocked(listPrepRuns).mockImplementation(async (id) => (id === 7 ? [{ id: 5, created_at: RUN.created_at, resume_label: 'Main', resume_source: 'default' }] : []))
+    vi.mocked(getPrepRun).mockImplementation(() => new Promise((r) => (release = r)))
+    await mount('#/interview-prep/7')
+    await setValue(jobSelect(), '8')
+    await act(async () => release(RUN))
+    expect(text()).not.toContain('Tell me about pipelines')
+  })
+
+  it('locks the job choice while a run is in progress and ignores a result for another job', async () => {
+    vi.mocked(listJobs).mockResolvedValue({ total: 2, rows: [{ id: 7, employer: 'Acme', title: 'DE' }, { id: 8, employer: 'Beta', title: 'PM' }] } as never)
+    let finish: (r: PrepRun) => void = () => {}
+    vi.mocked(runPrep).mockImplementation(() => new Promise((r) => (finish = r)))
+    await mount('#/interview-prep/7')
+    await click(button('Run'))
+    expect(jobSelect().disabled).toBe(true)
+    await act(async () => finish(RUN))
+    expect(jobSelect().disabled).toBe(false)
+  })
+
+  it('asks for active jobs first and adds the job from the address when it is not in the list', async () => {
+    vi.mocked(getJob).mockResolvedValue({ id: 99, employer: 'Zeta', title: 'Lead' } as never)
+    await mount('#/interview-prep/99')
+    const first = vi.mocked(listJobs).mock.calls[0][0]
+    expect(first?.status).toEqual(['Interviewing', 'Offer', 'Applied'])
+    expect(jobSelect().textContent).toContain('Zeta – Lead')
+    const labels = Array.from(jobSelect().options).map((o) => o.textContent)
+    expect(labels.filter((l) => l === 'Acme – Data Engineer')).toHaveLength(1)
+  })
+
+  it('lets you choose a different library resume and sends it', async () => {
+    await mount('#/interview-prep/7')
+    const pick = container.querySelector('select[aria-label="Resume"]') as HTMLSelectElement
+    await setValue(pick, 'r2')
+    await click(button('Run'))
+    expect(runPrep).toHaveBeenCalledWith({ jobId: 7, resumeId: 'r2', file: undefined })
+  })
+
+  it('says a default resume may be swapped for the closest match', async () => {
+    vi.mocked(resumeForJob).mockResolvedValue({ found: true, label: 'Main', source: 'default' })
+    await mount('#/interview-prep/7')
+    expect(text()).toContain('Resume: Main (your default; the closest of your resumes may be used)')
   })
 })

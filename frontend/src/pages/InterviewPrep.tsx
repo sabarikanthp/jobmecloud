@@ -1,28 +1,36 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import {
   fmtDate,
+  getJob,
   getPrepRun,
   listJobs,
   listPrepRuns,
+  listResumes,
   resumeForJob,
   runPrep,
-  type JobRow,
   type PrepRun,
   type PrepSummary,
+  type ResumeEntry,
 } from '../api.ts'
 import { useNav } from '../nav.tsx'
 import { errorText } from './jobFormat.ts'
 import PrepResult from './PrepResult.tsx'
 
-// Jobs that are still in play: a closed, skipped or rejected job is not worth preparing for.
-const OPEN_STATUSES = ['New', 'Ready', 'Applied', 'Interviewing', 'Offer']
+// Jobs that are still in play: a closed, skipped or rejected job is not worth preparing for. The ones you are
+// actually interviewing for come first, so a long list of New jobs can never push them out of the dropdown.
+const ACTIVE_STATUSES = ['Interviewing', 'Offer', 'Applied']
+const OTHER_OPEN_STATUSES = ['New', 'Ready']
 type Mode = 'job' | 'text'
-type Found = { found: boolean; label: string | null } | null
+type Found = { found: boolean; label: string | null; source: string | null } | null
+type JobOption = { id: number; employer: string; title: string }
 
 export default function InterviewPrep() {
   const { jobId: routeJob } = useNav()
   const [mode, setMode] = useState<Mode>('job')
-  const [jobs, setJobs] = useState<JobRow[]>([])
+  const [jobs, setJobs] = useState<JobOption[]>([])
+  const [resumes, setResumes] = useState<ResumeEntry[]>([])
+  const [resumeId, setResumeId] = useState('')
+  const currentJob = useRef<number | null>(routeJob)
   const [jobId, setJobId] = useState<number | null>(routeJob)
   const [found, setFound] = useState<Found>(null)
   const [text, setText] = useState('')
@@ -33,15 +41,39 @@ export default function InterviewPrep() {
   const [error, setError] = useState('')
 
   useEffect(() => {
-    listJobs({ status: OPEN_STATUSES, sort: 'employer', limit: 200 })
-      .then((r) => setJobs(r.rows))
+    const load = (status: string[]) => listJobs({ status, sort: 'employer', limit: 200 })
+    Promise.all([load(ACTIVE_STATUSES), load(OTHER_OPEN_STATUSES)])
+      .then(async ([active, other]) => {
+        const seen = new Set<number>()
+        const list: JobOption[] = []
+        for (const j of [...active.rows, ...other.rows]) {
+          if (!seen.has(j.id)) list.push(j)
+          seen.add(j.id)
+        }
+        if (routeJob !== null && !seen.has(routeJob)) {
+          try {
+            const j = await getJob(routeJob) // opened from a job page: it may be past the list's limit
+            list.unshift({ id: j.id, employer: j.employer, title: j.title })
+          } catch {
+            /* the dropdown simply does not offer it */
+          }
+        }
+        setJobs(list)
+      })
       .catch((e) => setError(errorText(e)))
+    listResumes()
+      .then((r) => setResumes(r.resumes))
+      .catch(() => setResumes([]))
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [])
 
   useEffect(() => setJobId(routeJob), [routeJob])
 
   useEffect(() => {
+    currentJob.current = jobId
     setRun(null)
+    setFile(undefined)
+    setResumeId('')
     setRuns([])
     setFound(null)
     setError('')
@@ -52,7 +84,10 @@ export default function InterviewPrep() {
         if (!current) return
         setFound(f)
         setRuns(list)
-        if (list[0]) setRun(await getPrepRun(list[0].id))
+        if (list[0]) {
+          const latest = await getPrepRun(list[0].id)
+          if (current) setRun(latest)
+        }
       })
       .catch((e) => current && setError(errorText(e)))
     return () => {
@@ -63,10 +98,13 @@ export default function InterviewPrep() {
   async function start() {
     setBusy(true)
     setError('')
+    const started = jobId
     try {
-      const result = await runPrep(mode === 'job' ? { jobId: jobId!, file } : { text, file })
+      const picked = resumeId || undefined
+      const result = await runPrep(mode === 'job' ? { jobId: started!, resumeId: picked, file } : { text, resumeId: picked, file })
+      if (mode === 'job' && currentJob.current !== started) return // the job was changed meanwhile
       setRun(result)
-      if (mode === 'job') setRuns(await listPrepRuns(jobId!))
+      if (mode === 'job') setRuns(await listPrepRuns(started!))
     } catch (e) {
       setError(errorText(e))
     } finally {
@@ -89,10 +127,10 @@ export default function InterviewPrep() {
     <section>
       <h1>Interview Prep</h1>
       <div className="row">
-        <button type="button" className={mode === 'job' ? 'primary' : ''} onClick={() => setMode('job')}>
+        <button type="button" className={mode === 'job' ? 'primary' : ''} disabled={busy} onClick={() => setMode('job')}>
           Job
         </button>
-        <button type="button" className={mode === 'text' ? 'primary' : ''} onClick={() => setMode('text')}>
+        <button type="button" className={mode === 'text' ? 'primary' : ''} disabled={busy} onClick={() => setMode('text')}>
           Paste text
         </button>
       </div>
@@ -101,7 +139,7 @@ export default function InterviewPrep() {
         {mode === 'job' ? (
           <label>
             Which job are you preparing for?
-            <select aria-label="Job" value={jobId ?? ''} onChange={(e) => setJobId(e.target.value ? Number(e.target.value) : null)}>
+            <select aria-label="Job" value={jobId ?? ''} disabled={busy} onChange={(e) => setJobId(e.target.value ? Number(e.target.value) : null)}>
               <option value="">Choose a job…</option>
               {jobs.map((j) => (
                 <option key={j.id} value={j.id}>
@@ -117,11 +155,29 @@ export default function InterviewPrep() {
           </label>
         )}
 
-        {mode === 'job' && jobId !== null && found?.found && <p className="help">Resume: {found.label}</p>}
+        {mode === 'job' && jobId !== null && found?.found && (
+          <p className="help">
+            Resume: {found.label}
+            {found.source === 'default' && ' (your default; the closest of your resumes may be used)'}
+          </p>
+        )}
         {missing && <p className="help">No resume found for this job. Upload one to continue.</p>}
+        {resumes.length > 1 && !file && (
+          <label>
+            Resume to use
+            <select aria-label="Resume" value={resumeId} onChange={(e) => setResumeId(e.target.value)}>
+              <option value="">Automatic</option>
+              {resumes.map((r) => (
+                <option key={r.id} value={r.id}>
+                  {r.name}
+                </option>
+              ))}
+            </select>
+          </label>
+        )}
         <label>
           {missing ? 'Upload a resume' : 'Use a different resume (optional)'}
-          <input type="file" accept=".docx,.pdf,.txt,.md" onChange={(e) => setFile(e.target.files?.[0])} />
+          <input key={jobId ?? "none"} type="file" accept=".docx,.pdf,.txt,.md" onChange={(e) => setFile(e.target.files?.[0])} />
         </label>
         {mode === 'text' && <p className="help">Without an upload, your default resume is used. This run is not saved.</p>}
 
