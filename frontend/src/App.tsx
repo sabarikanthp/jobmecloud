@@ -6,6 +6,7 @@ import { NavProvider, PAGES, useNav } from './nav.tsx'
 import Connect from './pages/Connect.tsx'
 import Dashboard from './pages/Dashboard.tsx'
 import FollowUps from './pages/FollowUps.tsx'
+import InterviewPrep from './pages/InterviewPrep.tsx'
 import Jobs from './pages/Jobs.tsx'
 import Placeholder from './pages/Placeholder.tsx'
 import Settings from './pages/Settings.tsx'
@@ -72,6 +73,8 @@ function Shell() {
           <Jobs />
         ) : page === 'Follow-ups' ? (
           <FollowUps />
+        ) : page === 'Interview Prep' ? (
+          <InterviewPrep />
         ) : page === 'Dashboard' ? (
           <Dashboard />
         ) : (

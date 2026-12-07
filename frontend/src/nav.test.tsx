@@ -6,10 +6,11 @@ import { NavProvider, useNav } from './nav.tsx'
 ;(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true
 
 function Probe() {
-  const { page, jobId, go, openJob } = useNav()
+  const { page, jobId, go, openJob, openPrep } = useNav()
   return (
     <div id="probe" data-page={page} data-job={jobId ?? ''}>
       <button id="open" onClick={() => openJob(9)} />
+      <button id="prep" onClick={() => openPrep(9)} />
       <button id="settings" onClick={() => go('Settings')} />
     </div>
   )
@@ -68,6 +69,13 @@ describe('navigation follows the web address', () => {
     await act(async () => (container.querySelector('#open') as HTMLButtonElement).click())
     expect(window.location.hash).toBe('#/jobs/9')
     expect(shown()).toEqual({ page: 'Jobs', job: '9' })
+  })
+
+  it('opening prep for a job puts the job in the address', async () => {
+    await mount()
+    await act(async () => (container.querySelector('#prep') as HTMLButtonElement).click())
+    expect(window.location.hash).toBe('#/interview-prep/9')
+    expect(shown()).toEqual({ page: 'Interview Prep', job: '9' })
   })
 
   it('going to a page puts the page in the address and leaves the job', async () => {
