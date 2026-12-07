@@ -18,7 +18,7 @@ import CopyForClaude from '../components/CopyForClaude.tsx'
 import { jobRef } from '../claudeRef.ts'
 
 export default function JobPage({ id }: { id: number }) {
-  const { go } = useNav()
+  const { go, openPrep } = useNav()
   const [job, setJob] = useState<JobDetail | null>(null)
   const [error, setError] = useState('')
   const [resumes, setResumes] = useState<ResumeList | null>(null)
@@ -201,6 +201,11 @@ export default function JobPage({ id }: { id: number }) {
       <JobContacts jobId={job.id} contacts={job.contacts} onChanged={reload} />
       <JobFollowUps jobId={job.id} rows={job.followups} onChanged={reload} />
       <JobInterviews jobId={job.id} rows={job.interviews} onChanged={reload} />
+      <div className="row">
+        <button type="button" onClick={() => openPrep(job.id)}>
+          Interview prep
+        </button>
+      </div>
       <Notes key={job.id} job={job} onChanged={reload} />
       <Timeline job={job} />
     </div>
