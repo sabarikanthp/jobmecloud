@@ -26,6 +26,7 @@ const RUN: PrepRun = {
   created_at: '2026-12-01T10:00:00Z',
   resume_label: "This job's resume (resume.docx)",
   resume_source: 'job_folder',
+  cover_label: '',
   content: {
     questions: [{ question: 'Tell me about pipelines', why_asked: 'Core of the role', answer: 'Built X at Acme' }],
     gaps: [{ requirement: 'Kafka', what_is_missing: 'Not on the resume', how_to_handle: 'Mention Kinesis' }],
@@ -68,7 +69,7 @@ beforeEach(() => {
       { id: 'r2', name: 'Other', is_default: false },
     ],
   } as never)
-  vi.mocked(resumeForJob).mockReset().mockResolvedValue({ found: true, label: "This job's resume (resume.docx)", source: 'job_folder' })
+  vi.mocked(resumeForJob).mockReset().mockResolvedValue({ found: true, label: "This job's resume (resume.docx)", source: 'job_folder', cover_label: null })
   vi.mocked(listPrepRuns).mockReset().mockResolvedValue([])
   vi.mocked(runPrep).mockReset().mockResolvedValue({ id: 5, status: 'ready' })
   vi.mocked(getPrepRun).mockReset().mockResolvedValue(RUN)
@@ -88,7 +89,7 @@ describe('Interview Prep', () => {
   })
 
   it('prompts for an upload when no resume is found', async () => {
-    vi.mocked(resumeForJob).mockResolvedValue({ found: false, label: null, source: null })
+    vi.mocked(resumeForJob).mockResolvedValue({ found: false, label: null, source: null, cover_label: null })
     await mount('#/interview-prep/7')
     expect(text()).toContain('No resume found for this job')
     expect(container.querySelector('input[type="file"]')).not.toBeNull()
@@ -98,7 +99,7 @@ describe('Interview Prep', () => {
   it('Run sends the job id and shows questions, gaps and questions to ask', async () => {
     await mount('#/interview-prep/7')
     await click(button('Run'))
-    expect(runPrep).toHaveBeenCalledWith({ jobId: 7, resumeId: undefined, file: undefined })
+    expect(runPrep).toHaveBeenCalledWith({ jobId: 7, resumeId: undefined, file: undefined, coverFile: undefined })
     for (const s of ['Tell me about pipelines', 'Built X at Acme', 'Kafka', 'Mention Kinesis', 'How is the team split?']) {
       expect(text()).toContain(s)
     }
@@ -121,14 +122,14 @@ describe('Interview Prep', () => {
     vi.mocked(runPrep).mockResolvedValue({ id: 6, status: 'ready' })
     vi.mocked(getPrepRun).mockResolvedValue({ ...RUN, id: 6, job_id: null })
     await click(button('Run'))
-    expect(runPrep).toHaveBeenCalledWith({ text: 'Recruiter notes: Kafka heavy', resumeId: undefined, file: undefined })
+    expect(runPrep).toHaveBeenCalledWith({ text: 'Recruiter notes: Kafka heavy', resumeId: undefined, file: undefined, coverFile: undefined })
     expect(text()).toContain('Not saved')
   })
 
   it('lists previous runs and opens one read-only', async () => {
     vi.mocked(listPrepRuns).mockResolvedValue([
-      { id: 5, job_id: 7, status: 'ready', error: null, created_at: '2026-12-01T10:00:00Z', resume_label: 'Main', resume_source: 'default' },
-      { id: 4, job_id: 7, status: 'ready', error: null, created_at: '2026-11-30T10:00:00Z', resume_label: 'Older', resume_source: 'default' },
+      { id: 5, job_id: 7, status: 'ready', error: null, created_at: '2026-12-01T10:00:00Z', resume_label: 'Main', resume_source: 'default', cover_label: '' },
+      { id: 4, job_id: 7, status: 'ready', error: null, created_at: '2026-11-30T10:00:00Z', resume_label: 'Older', resume_source: 'default', cover_label: '' },
     ])
     await mount('#/interview-prep/7')
     expect(getPrepRun).toHaveBeenCalledWith(5) // the latest is shown on opening
@@ -149,7 +150,7 @@ describe('Interview Prep', () => {
   it('does not show a late run from the previous job after switching jobs', async () => {
     vi.mocked(listJobs).mockResolvedValue({ total: 2, rows: [{ id: 7, employer: 'Acme', title: 'DE' }, { id: 8, employer: 'Beta', title: 'PM' }] } as never)
     let release: (r: PrepRun) => void = () => {}
-    vi.mocked(listPrepRuns).mockImplementation(async (id) => (id === 7 ? [{ id: 5, job_id: 7, status: 'ready', error: null, created_at: RUN.created_at, resume_label: 'Main', resume_source: 'default' }] : []))
+    vi.mocked(listPrepRuns).mockImplementation(async (id) => (id === 7 ? [{ id: 5, job_id: 7, status: 'ready', error: null, created_at: RUN.created_at, resume_label: 'Main', resume_source: 'default', cover_label: '' }] : []))
     vi.mocked(getPrepRun).mockImplementation(() => new Promise((r) => (release = r)))
     await mount('#/interview-prep/7')
     await setValue(jobSelect(), '8')
@@ -183,11 +184,11 @@ describe('Interview Prep', () => {
     const pick = container.querySelector('select[aria-label="Resume"]') as HTMLSelectElement
     await setValue(pick, 'r2')
     await click(button('Run'))
-    expect(runPrep).toHaveBeenCalledWith({ jobId: 7, resumeId: 'r2', file: undefined })
+    expect(runPrep).toHaveBeenCalledWith({ jobId: 7, resumeId: 'r2', file: undefined, coverFile: undefined })
   })
 
   it('says a default resume may be swapped for the closest match', async () => {
-    vi.mocked(resumeForJob).mockResolvedValue({ found: true, label: 'Main', source: 'default' })
+    vi.mocked(resumeForJob).mockResolvedValue({ found: true, label: 'Main', source: 'default', cover_label: null })
     await mount('#/interview-prep/7')
     expect(text()).toContain('Resume: Main (your default; the closest of your resumes may be used)')
   })
@@ -221,7 +222,7 @@ describe('Interview Prep', () => {
   it('keeps polling a run that was still preparing when the page was opened', async () => {
     vi.useFakeTimers()
     try {
-      vi.mocked(listPrepRuns).mockResolvedValue([{ id: 5, job_id: 7, status: 'generating', error: null, created_at: RUN.created_at, resume_label: 'Main', resume_source: 'default' }])
+      vi.mocked(listPrepRuns).mockResolvedValue([{ id: 5, job_id: 7, status: 'generating', error: null, created_at: RUN.created_at, resume_label: 'Main', resume_source: 'default', cover_label: '' }])
       vi.mocked(getPrepRun).mockResolvedValueOnce({ ...RUN, status: 'generating', content: { questions: [], gaps: [], ask_them: [] } })
       await mount('#/interview-prep/7')
       expect(text()).toContain('Preparing')
@@ -230,5 +231,32 @@ describe('Interview Prep', () => {
     } finally {
       vi.useRealTimers()
     }
+  })
+
+  it('shows the cover letter found for the job', async () => {
+    vi.mocked(resumeForJob).mockResolvedValue({ found: true, label: 'Main', source: 'default', cover_label: "This job's cover letter (cover-letter.docx)" })
+    await mount('#/interview-prep/7')
+    expect(text()).toContain("Cover letter: This job's cover letter (cover-letter.docx)")
+  })
+
+  it('offers an optional cover letter upload and sends the chosen file', async () => {
+    await mount('#/interview-prep/7')
+    const input = container.querySelector('input[type="file"][aria-label="Cover letter"]') as HTMLInputElement
+    expect(input).not.toBeNull()
+    expect(text()).toContain('Cover letter (optional)')
+    const letter = new File(['hello'], 'letter.docx')
+    await act(async () => {
+      Object.defineProperty(input, 'files', { value: [letter], configurable: true })
+      input.dispatchEvent(new Event('change', { bubbles: true }))
+    })
+    await click(button('Run'))
+    expect(runPrep).toHaveBeenCalledWith({ jobId: 7, resumeId: undefined, file: undefined, coverFile: letter })
+  })
+
+  it('says which cover letter a run used', async () => {
+    vi.mocked(getPrepRun).mockResolvedValue({ ...RUN, cover_label: 'letter.docx' })
+    await mount('#/interview-prep/7')
+    await click(button('Run'))
+    expect(text()).toContain('Cover letter used: letter.docx')
   })
 })

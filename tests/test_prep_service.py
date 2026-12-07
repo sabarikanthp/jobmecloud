@@ -17,10 +17,11 @@ REPLY = json.dumps({
 NOW = datetime(2026, 12, 1, tzinfo=timezone.utc)
 
 
-def queue(session, job_id, text="", resume_text=None, resume_id=None):
+def queue(session, job_id, text="", resume_text=None, resume_id=None, cover_text=None):
     job = session.get(Job, job_id) if job_id else None
     return create_run(session, job_id=job_id, resume_id=resume_id, resume_label="Main", resume_source="default",
-                      context_text=build_context(job, text), resume_text=resume_text, now=NOW)
+                      context_text=build_context(job, text), resume_text=resume_text, now=NOW, cover_text=cover_text,
+                      cover_label="letter.docx" if cover_text else "")
 
 
 def execute(data_dir, engine, run_id, provider, scrub=None):
@@ -35,6 +36,21 @@ def test_build_context_joins_the_job_and_extra_notes():
     assert build_context(None, "  notes ") == "notes"
     job.description = None
     assert build_context(job, "") == ""
+
+
+def test_build_context_uses_the_jobs_notes_when_there_is_no_description():
+    job = Job(employer="Acme", title="Eng", origin="manual", first_seen_at=NOW, status="New", description=None,
+              notes="2026-12-01: POSTING TEXT (company site): Build pipelines in Python.")
+    context = build_context(job, "")
+    assert context.startswith("Title: Eng\nCompany: Acme") and "Build pipelines in Python." in context
+
+
+def test_build_context_puts_the_description_before_the_notes():
+    job = Job(employer="Acme", title="Eng", origin="manual", first_seen_at=NOW, status="New", description="THE POSTING",
+              notes="recruiter is Priya")
+    context = build_context(job, "")
+    assert context.index("THE POSTING") < context.index("recruiter is Priya")
+    assert "Your notes on this job:" in context
 
 
 def test_a_queued_run_becomes_ready_and_drops_its_held_text(data_dir, engine, session):
@@ -122,3 +138,41 @@ def test_a_run_that_is_not_generating_is_left_alone(data_dir, engine, session):
     execute(data_dir, engine, run.id, provider)
     execute(data_dir, engine, run.id, provider)  # a repeated delivery of the same Lambda event
     assert len(provider.calls) == 1
+
+
+def test_an_uploaded_cover_letter_is_used_and_cleared(data_dir, engine, session):
+    ready_profile(data_dir)
+    provider = FakeProvider(replies=[REPLY])
+    run = queue(session, add_job(engine), cover_text="MY UPLOADED COVER LETTER")
+    execute(data_dir, engine, run.id, provider)
+    assert "MY UPLOADED COVER LETTER" in json.dumps(provider.calls[0]["messages"])
+    session.expire_all()
+    done = get_run(session, run.id)
+    assert done.cover_text is None and done.cover_label == "letter.docx"
+
+
+def test_the_job_folder_cover_letter_is_used_when_none_is_uploaded(data_dir, engine, session):
+    ready_profile(data_dir)
+    job = add_job(engine)
+    folder = data_dir / "applications" / "x"
+    folder.mkdir(parents=True)
+    (folder / "cover-letter.md").write_bytes(b"FOLDER COVER LETTER")
+    with Session(engine) as s:
+        j = s.get(Job, job)
+        j.docs_folder = str(folder)
+        s.add(j)
+        s.commit()
+    provider = FakeProvider(replies=[REPLY])
+    run = queue(session, job)
+    execute(data_dir, engine, run.id, provider)
+    session.expire_all()
+    assert "FOLDER COVER LETTER" in json.dumps(provider.calls[0]["messages"])
+    assert "cover-letter.md" in get_run(session, run.id).cover_label
+
+
+def test_no_cover_letter_is_fine(data_dir, engine, session):
+    ready_profile(data_dir)
+    run = queue(session, add_job(engine))
+    execute(data_dir, engine, run.id, FakeProvider(replies=[REPLY]))
+    session.expire_all()
+    assert get_run(session, run.id).status == "ready" and get_run(session, run.id).cover_label == ""

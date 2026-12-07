@@ -17,8 +17,8 @@ def costs():
     return CostTracker({}, 5.0)
 
 
-def run(provider, context="Title: Data Engineer\nBuild pipelines", resume="Jordan built pipelines at Acme"):
-    return generate_prep(provider, "m", context=context, resume_text=resume, costs=costs())
+def run(provider, context="Title: Data Engineer\nBuild pipelines", resume="Jordan built pipelines at Acme", cover=""):
+    return generate_prep(provider, "m", context=context, resume_text=resume, cover_text=cover, costs=costs())
 
 
 def test_returns_the_three_lists():
@@ -52,3 +52,17 @@ def test_cost_is_recorded():
     c = costs()
     generate_prep(FakeProvider(replies=[json.dumps(REPLY)]), "m", context="x", resume_text="y", costs=c)
     assert c.cost >= 0 and c.input_tokens == 10
+
+
+def test_a_cover_letter_is_added_to_the_prompt_as_data():
+    provider = FakeProvider(replies=[json.dumps(REPLY)])
+    run(provider, cover="I am excited about pipelines at Acme.")
+    text = json.dumps(provider.calls[0]["messages"])
+    assert "I am excited about pipelines at Acme." in text and "COVER LETTER" in text
+    assert "cover letter" in provider.calls[0]["system"].lower()
+
+
+def test_without_a_cover_letter_the_prompt_has_no_cover_letter_part():
+    provider = FakeProvider(replies=[json.dumps(REPLY)])
+    run(provider)
+    assert "COVER LETTER" not in json.dumps(provider.calls[0]["messages"])

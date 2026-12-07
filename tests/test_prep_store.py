@@ -21,7 +21,8 @@ CONTENT = {"questions": [], "gaps": [], "ask_them": []}
 
 def create(session, job_id, n=0, **kw):
     return create_run(session, job_id=job_id, resume_id=None, resume_label="Main", resume_source="default",
-                      context_text="job text", resume_text=kw.pop("resume_text", None), now=T0 + timedelta(minutes=n))
+                      context_text="job text", resume_text=kw.pop("resume_text", None), now=T0 + timedelta(minutes=n),
+                      cover_text=kw.pop("cover_text", None), cover_label=kw.pop("cover_label", ""))
 
 
 def done(session, job_id, n=0, content=None):
@@ -96,3 +97,15 @@ def test_a_run_generating_too_long_becomes_an_error(engine, session):
 def test_expire_leaves_finished_runs_alone(engine, session):
     run = done(session, add_job(engine))
     assert expire_if_stale(session, run, T0 + timedelta(days=1)).status == "ready"
+
+
+def test_the_held_cover_letter_is_cleared_when_a_run_finishes_or_fails(engine, session):
+    job = add_job(engine)
+    ok = create(session, job, cover_text="COVER", cover_label="letter.docx")
+    assert get_run(session, ok.id).cover_text == "COVER"
+    finish_run(session, ok.id, content=CONTENT, resume_label="Main", resume_source="default", model="m", cost_usd=0,
+               cover_label="letter.docx")
+    assert get_run(session, ok.id).cover_text is None and get_run(session, ok.id).cover_label == "letter.docx"
+    bad = create(session, job, 1, cover_text="COVER")
+    fail_run(session, bad.id, "boom")
+    assert get_run(session, bad.id).cover_text is None

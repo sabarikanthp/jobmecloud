@@ -96,6 +96,8 @@ class InterviewPrep(SQLModel, table=True):
     resume_source: str = ""  # job_folder / library_match / default / uploaded
     context_text: str | None = None  # the job or pasted text; held only until the run finishes
     resume_text: str | None = None  # an uploaded resume's text; held only until the run finishes
+    cover_text: str | None = None  # an uploaded cover letter's text; held only until the run finishes
+    cover_label: str = ""  # which cover letter was used, if any
     content: Any = Field(default_factory=dict, sa_column=Column(JSON))  # questions, gaps, ask_them
     model: str = ""
     cost_usd: float = 0.0
