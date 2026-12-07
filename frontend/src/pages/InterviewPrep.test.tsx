@@ -159,7 +159,7 @@ describe('Interview Prep', () => {
 
   it('locks the job choice while a run is in progress and ignores a result for another job', async () => {
     vi.mocked(listJobs).mockResolvedValue({ total: 2, rows: [{ id: 7, employer: 'Acme', title: 'DE' }, { id: 8, employer: 'Beta', title: 'PM' }] } as never)
-    let finish: (r: { id: number; status: string }) => void = () => {}
+    let finish: (r: { id: number; status: 'ready' | 'generating' | 'error' }) => void = () => {}
     vi.mocked(runPrep).mockImplementation(() => new Promise((r) => (finish = r)))
     await mount('#/interview-prep/7')
     await click(button('Run'))
