@@ -301,14 +301,34 @@ def add_description(
     prices: dict[str, Price],
     cap: float,
     now: datetime,
+    fetch: Callable[[str], FetchResult] | None = None,
+    use_job_link: bool = False,
 ) -> DescriptionResult:
-    """Keep a pasted job description on a job that could not be read, and read its details.
+    """Keep a pasted job description (or the page at a pasted link) on a job, and read its details.
+
+    With `use_job_link`, or when the text is a single link, the page is fetched and its text is the description.
 
     The text is saved first, so it is never lost if reading the details fails or runs out of time. The job's
     employer and title are never changed, and a detail the job already has is never overwritten.
     """
     deadline = time.monotonic() + CHECK_BUDGET_SECONDS
-    text = (text or "").strip()
+    kind, text = classify_input(text)
+    source_note = "Description pasted by hand"
+    if use_job_link and not text:
+        kind, text = "link", (job.apply_url or "").strip()
+        if not text:
+            raise CheckError("This job has no link saved. Paste the job's text or its link instead.")
+    if kind == "link":
+        if fetch is None:
+            raise CheckError(LINK_COPY)
+        _check_link(text)
+        page = within(deadline, fetch, text)
+        if check_page(page, "") == "closed":
+            raise CheckError(CLOSED_COPY, 422)
+        if not 200 <= page.status <= 299 or len(page.text.strip()) < MIN_PAGE_CHARS:
+            raise CheckError(UNREADABLE_COPY, 422)
+        source_note = "Description read from the job's link"
+        text = page.text.strip()
     if len(text) < MIN_TEXT_CHARS:
         raise CheckError(TOO_SHORT_COPY, 422)
     truncated = len(text) > MAX_TEXT_CHARS
@@ -318,7 +338,7 @@ def add_description(
     job.flags = [f for f in (job.flags or []) if f not in (UNREADABLE_FLAG, NOT_READ_FLAG, AI_FAILED_FLAG)]
     session.add(job)
     tracking.log(session, entity_type="job", entity_id=job.id, job_id=job.id, action="description_added", at=now,
-                 note="Description pasted by hand")
+                 note=source_note)
     session.commit()
 
     try:
