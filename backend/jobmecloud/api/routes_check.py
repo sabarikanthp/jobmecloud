@@ -7,7 +7,7 @@ from sqlmodel import Session
 from jobmecloud.config.profile import load_resume, load_search
 from jobmecloud.config.settings import load_settings
 from jobmecloud.db.models import Job
-from jobmecloud.jobs.check import CheckError, add_description, fit_job, model_choices, read_job
+from jobmecloud.jobs.check import CheckError, add_description, discover_description, fit_job, model_choices, read_job
 from jobmecloud.jobs.tracking import allowed_next
 from jobmecloud.llm.connection import friendly_message
 from jobmecloud.llm.errors import ProviderError
@@ -58,6 +58,52 @@ class FitIn(BaseModel):
     model: str = "score"
 
 
+def _fit_reply(job: Job, result, settings) -> dict:
+    return {
+        "fit": {
+            "score": result.score, "cutoff": settings.match_cutoff,
+            "above_cutoff": result.score >= settings.match_cutoff, "reasons": result.reasons,
+            "gaps": result.gaps, "warnings": result.warnings, "rules": result.rules,
+            "model": result.model, "cost_usd": round(result.cost, 4),
+        },
+        "job": {"id": job.id, "status": job.status, "allowed_next": allowed_next(job),
+                "match_score": job.match_score},
+    }
+
+
+@router.post("/jobs/{job_id}/evaluate")
+def evaluate(job_id: int, request: Request, body: FitIn | None = None) -> dict:
+    """Find the job's posting by itself (saved text, its link, links or text in its notes), then judge the fit."""
+    state = request.app.state
+    settings = load_settings(state.data_dir)
+    choices = model_choices(settings)
+    step = (body.model if body and "model" in body.model_fields_set else None) or (choices[0]["id"] if choices else "score")
+    today = state.today()
+    now = datetime.combine(today, datetime.now().time()).astimezone().astimezone(timezone.utc)
+    try:
+        provider, model = provider_for_step(settings, "extract", state.provider_builder)
+    except StepNotConfiguredError as e:
+        raise HTTPException(400, str(e))
+    with Session(state.engine) as session:
+        job = session.get(Job, job_id)
+        if job is None:
+            raise HTTPException(404, "That job was not found.")
+        try:
+            source = discover_description(session, job, provider=provider, model=model, prices=settings.prices,
+                                          cap=settings.caps.max_spend_per_run_usd, now=now, fetch=state.check_fetch)
+            result = fit_job(
+                session, job, step=step, settings=settings, builder=state.provider_builder,
+                profile=load_search(state.data_dir), resume=load_resume(state.data_dir), today=today, now=now,
+            )
+        except CheckError as e:
+            raise HTTPException(e.status, e.message)
+        except StepNotConfiguredError as e:
+            raise HTTPException(400, str(e))
+        except ProviderError as e:
+            raise HTTPException(502, friendly_message(e))
+        return {**_fit_reply(job, result, settings), "read_from": source}
+
+
 @router.post("/jobs/{job_id}/fit")
 def fit(job_id: int, body: FitIn, request: Request) -> dict:
     state = request.app.state
@@ -79,16 +125,7 @@ def fit(job_id: int, body: FitIn, request: Request) -> dict:
             raise HTTPException(400, str(e))
         except ProviderError as e:
             raise HTTPException(502, friendly_message(e))
-        return {
-            "fit": {
-                "score": result.score, "cutoff": settings.match_cutoff,
-                "above_cutoff": result.score >= settings.match_cutoff, "reasons": result.reasons,
-                "gaps": result.gaps, "warnings": result.warnings, "rules": result.rules,
-                "model": result.model, "cost_usd": round(result.cost, 4),
-            },
-            "job": {"id": job.id, "status": job.status, "allowed_next": allowed_next(job),
-                    "match_score": job.match_score},
-        }
+        return _fit_reply(job, result, settings)
 
 
 class DescriptionIn(BaseModel):

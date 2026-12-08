@@ -47,11 +47,38 @@ def append_job_note(ctx: ToolContext, args: dict):
     return ctx.call("PATCH", f"/api/jobs/{job_id}", json={"notes": f"{current}\n{line}" if current else line})
 
 
-@tool("add_job", "Add a job you found (it lands as New). Use check_job instead to read and score a posting.",
+@tool("add_job", "Add a job you found (it lands as New) WITHOUT a fit score. To add it and score it in one step use "
+                 "add_and_evaluate_job; use check_job to read a posting you have the text or link for.",
       _schema({"employer": STR, "title": STR, "apply_url": STR, "location": STR, "notes": STR},
               ("employer", "title")), write=True)
 def add_job(ctx: ToolContext, args: dict):
     return ctx.call("POST", "/api/jobs", json=_given(args, "employer", "title", "apply_url", "location", "notes"))
+
+
+_EVALUATE_HELP = ("JobMe finds the posting itself: the description already saved, else the job's link, else any link "
+                  "in its notes, else the notes' text, then runs the fit score. Uses the owner's AI connection, so "
+                  "there is a daily limit.")
+
+
+@tool("evaluate_job", "Run the fit score for a job already in JobMe. " + _EVALUATE_HELP,
+      _schema({"job": JOB_ARG, "model": {"type": "string", "description": "Optional AI choice id; omit for the default"}},
+              ("job",)), write=True, ai_cost=True)
+def evaluate_job(ctx: ToolContext, args: dict):
+    return ctx.call("POST", f"/api/jobs/{parse_job_ref(args.get('job'))}/evaluate", json=_given(args, "model"))
+
+
+@tool("add_and_evaluate_job", "Add a job and have JobMe score its fit. Put the link in apply_url and/or the posting "
+                              "text in notes. " + _EVALUATE_HELP + " If the score fails the job is still added and "
+                              "fit_error says why.",
+      _schema({"employer": STR, "title": STR, "apply_url": STR, "location": STR, "notes": STR, "model": STR},
+              ("employer", "title")), write=True, ai_cost=True)
+def add_and_evaluate_job(ctx: ToolContext, args: dict):
+    job = ctx.call("POST", "/api/jobs", json=_given(args, "employer", "title", "apply_url", "location", "notes"))
+    try:
+        fit = ctx.call("POST", f"/api/jobs/{job['id']}/evaluate", json=_given(args, "model"))
+    except ToolError as e:
+        return {"job": job, "fit": None, "fit_error": str(e)}
+    return {"job": job, **fit}
 
 
 @tool("check_job", "Read a job posting (pasted text or a link), add it to JobMe and score its fit. Uses the owner's AI "

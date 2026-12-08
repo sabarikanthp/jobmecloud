@@ -90,12 +90,16 @@ Claude reads the job, your fit score and gaps, your notes, contacts, follow-ups 
 | Needs only a read key | Needs a read and change key |
 |---|---|
 | `list_jobs`, `get_job`, `get_job_documents` | `set_job_status`, `update_job`, `append_job_note`, `add_job` |
-| `get_resume_context`, `get_dashboard` | `check_job`, `re_evaluate_job` (use your AI connection) |
+| `get_resume_context`, `get_dashboard` | `check_job`, `re_evaluate_job`, `evaluate_job`, `add_and_evaluate_job` (use your AI connection) |
 | `list_followups`, `list_contacts` | `create_followup`, `complete_followup`, `snooze_followup`, `reschedule_followup`, `cancel_followup` |
 | | `create_contact`, `update_contact`, `add_interview`, `update_interview` |
 | | `attach_documents` (a resume and/or cover letter) |
 
 Changes made this way appear in the job's history as "by Claude: *key name*".
+
+### Adding a job and scoring its fit
+
+`add_and_evaluate_job` adds a job and runs the fit score; `evaluate_job` scores one that is already in JobMe. Neither needs to be told where the posting is. JobMe uses the description already saved, else the job's link, else any other link in its notes, else the notes' text when they hold the posting. If none works the job is still added, and the answer says what was tried. The plain `add_job` adds a job without a score.
 
 ### Attached documents
 
@@ -115,7 +119,7 @@ Changes made this way appear in the job's history as "by Claude: *key name*".
 ## Limits
 
 - 60 requests a minute per key.
-- 30 uses a day, per key, of the two tools that spend your AI money (`check_job`, `re_evaluate_job`).
+- 30 uses a day, per key, of the tools that spend your AI money (`check_job`, `re_evaluate_job`, `evaluate_job`, `add_and_evaluate_job`).
 
 ## Safety
 
@@ -132,7 +136,7 @@ Changes made this way appear in the job's history as "by Claude: *key name*".
 
 **"This key is read-only."** The chat tried to change something with a read-only key. Create a read and change key, replace the key in the config, and restart Claude Desktop.
 
-**"The daily limit for AI-cost tools on this key has been reached."** `check_job` and `re_evaluate_job` are limited to 30 a day per key. Try again tomorrow, or paste the posting into JobMe itself.
+**"The daily limit for AI-cost tools on this key has been reached."** `check_job`, `re_evaluate_job`, `evaluate_job` and `add_and_evaluate_job` are limited to 30 a day per key. Try again tomorrow, or paste the posting into JobMe itself.
 
 **"No job with that id".** The job was deleted, or the number is wrong. Use **Copy for Claude** on the job page.
 

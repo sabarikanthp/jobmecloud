@@ -1,6 +1,7 @@
 """Check a job: read pasted text or a link, and save it as a new job in the tracker."""
 
 import ipaddress
+import re
 import time
 from collections.abc import Callable
 from concurrent.futures import ThreadPoolExecutor
@@ -303,6 +304,7 @@ def add_description(
     now: datetime,
     fetch: Callable[[str], FetchResult] | None = None,
     use_job_link: bool = False,
+    source_note: str | None = None,
 ) -> DescriptionResult:
     """Keep a pasted job description (or the page at a pasted link) on a job, and read its details.
 
@@ -313,7 +315,7 @@ def add_description(
     """
     deadline = time.monotonic() + CHECK_BUDGET_SECONDS
     kind, text = classify_input(text)
-    source_note = "Description pasted by hand"
+    source_note = source_note or "Description pasted by hand"
     if use_job_link and not text:
         kind, text = "link", (job.apply_url or "").strip()
         if not text:
@@ -327,7 +329,7 @@ def add_description(
             raise CheckError(CLOSED_COPY, 422)
         if not 200 <= page.status <= 299 or len(page.text.strip()) < MIN_PAGE_CHARS:
             raise CheckError(UNREADABLE_COPY, 422)
-        source_note = "Description read from the job's link"
+        source_note = source_note if source_note != "Description pasted by hand" else "Description read from the job's link"
         text = page.text.strip()
     if len(text) < MIN_TEXT_CHARS:
         raise CheckError(TOO_SHORT_COPY, 422)
@@ -359,3 +361,56 @@ def add_description(
     session.add(job)
     session.commit()
     return DescriptionResult(True, None, truncated)
+
+
+_URL = re.compile(r"https?://[^\s<>\"')\]]+")
+
+
+def _links_in(text: str) -> list[str]:
+    return [u.rstrip(".,;:!?") for u in _URL.findall(text or "")]
+
+
+def discover_description(
+    session: Session,
+    job: Job,
+    *,
+    provider: Provider,
+    model: str,
+    prices: dict[str, Price],
+    cap: float,
+    now: datetime,
+    fetch: Callable[[str], FetchResult],
+) -> str:
+    """Make sure the job has a description to judge, finding it without being told where it is.
+
+    A description already saved is used as is. Otherwise: the job's own link, then any other link in its notes, then
+    the notes themselves when they hold the posting's text. Returns where the description came from; raises a
+    CheckError that says what was tried when none of them work. A source that fails changes nothing.
+    """
+    if len((job.description or "").strip()) >= MIN_TEXT_CHARS:
+        return "the description already saved"
+    notes = job.notes or ""
+    links: list[tuple[str, str]] = []
+    if (job.apply_url or "").strip():
+        links.append(("the job's link", job.apply_url.strip()))
+    seen = {normalize_url(u) for _, u in links}
+    for url in _links_in(notes):
+        if normalize_url(url) not in seen:
+            seen.add(normalize_url(url))
+            links.append(("a link in the notes", url))
+    tried: list[str] = []
+    for label, url in links:
+        try:
+            add_description(session, job, text=url, provider=provider, model=model, prices=prices, cap=cap, now=now,
+                            fetch=fetch, source_note=f"Description read from {label}")
+            return label
+        except CheckError as e:
+            tried.append(f"{label} ({url}): {e.message}")
+    prose = re.sub(r"\s+", " ", _URL.sub(" ", notes)).strip()
+    if len(prose) >= MIN_TEXT_CHARS:
+        add_description(session, job, text=prose, provider=provider, model=model, prices=prices, cap=cap, now=now,
+                        source_note="Description taken from the job's notes")
+        return "the job's notes"
+    tried.append("the job's notes (too short to be a posting)" if prose else "the job's notes (empty)")
+    raise CheckError("Could not find the posting to judge. Tried: " + "; ".join(tried)
+                     + ". Add the posting's text to the job's notes or paste it into re_evaluate_job.", 422)
