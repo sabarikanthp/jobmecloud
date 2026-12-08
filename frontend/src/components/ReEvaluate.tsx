@@ -12,7 +12,7 @@ export default function ReEvaluate({
   job,
   onChanged,
 }: {
-  job: { id: number; description: string | null }
+  job: { id: number; description: string | null; apply_url?: string | null }
   onChanged: () => void | Promise<void>
 }) {
   const [choices, setChoices] = useState<FitChoice[]>([])
@@ -37,14 +37,14 @@ export default function ReEvaluate({
       .catch((e) => setError(errorText(e)))
   }, [])
 
-  async function run() {
+  async function run(fromJobLink = false) {
     setError('')
     setNote('')
     setFit(null)
     try {
-      if (text.trim()) {
+      if (fromJobLink || text.trim()) {
         setPhase('saving')
-        const saved = await saveDescription(job.id, text)
+        const saved = fromJobLink ? await saveDescription(job.id, '', true) : await saveDescription(job.id, text)
         setKept(true)
         setText('')
         setReplacing(false)
@@ -71,16 +71,24 @@ export default function ReEvaluate({
   const canRun = !busy && !!step && (hasDescription || text.trim() !== '')
   return (
     <div className="re-evaluate">
+      {job.apply_url && (
+        <p>
+          <button type="button" className="primary" disabled={busy || !step} onClick={() => void run(true)}>
+            Re-evaluate from job link
+          </button>{' '}
+          <span className="help">Reads the job&apos;s page again and judges the fit.</span>
+        </p>
+      )}
       {!hasDescription && (
         <p className="help">
-          JobMeCloud could not read this job&apos;s page, so there is no fit yet. Paste the job description below and press
+          JobMeCloud could not read this job&apos;s page, so there is no fit yet. Paste the job description or its link below and press
           Re-evaluate.
         </p>
       )}
       {showBox && (
         <label>
-          {hasDescription ? 'New job description' : 'Job description'}
-          <textarea rows={8} value={text} disabled={busy} onChange={(e) => setText(e.target.value)} placeholder="Paste the whole posting" />
+          {hasDescription ? 'New job description or link' : 'Job description or link'}
+          <textarea rows={8} value={text} disabled={busy} onChange={(e) => setText(e.target.value)} placeholder="Paste the whole posting, or its link" />
         </label>
       )}
       <div className="row">
@@ -103,7 +111,7 @@ export default function ReEvaluate({
           </button>
         )}
       </div>
-      {phase === 'saving' && <p className="muted">Saving the description…</p>}
+      {phase === 'saving' && <p className="muted">Reading the job description…</p>}
       {phase === 'judging' && <p className="muted">Judging the fit…</p>}
       {note && <p className="help">{note}</p>}
       {error && <div className="result bad">{error}</div>}

@@ -27,12 +27,12 @@ let container: HTMLDivElement
 let root: Root
 let changed: Mock<() => void>
 
-async function mount(description: string | null) {
+async function mount(description: string | null, apply_url: string | null = null) {
   container = document.createElement('div')
   document.body.appendChild(container)
   root = createRoot(container)
   changed = vi.fn<() => void>()
-  await act(async () => root.render(<ReEvaluate job={{ id: 4, description }} onChanged={changed} />))
+  await act(async () => root.render(<ReEvaluate job={{ id: 4, description, apply_url }} onChanged={changed} />))
 }
 const box = () => container.querySelector('textarea') as HTMLTextAreaElement | null
 const button = (name: string) => Array.from(container.querySelectorAll('button')).find((b) => b.textContent === name) as HTMLButtonElement | undefined
@@ -57,6 +57,19 @@ afterEach(async () => {
 })
 
 describe('ReEvaluate', () => {
+  it('re-evaluates from the job link the job already has, without asking for text', async () => {
+    await mount('Old text', 'https://jobs.example.com/1')
+    await click(button('Re-evaluate from job link'))
+    expect(saveDescription).toHaveBeenCalledWith(4, '', true)
+    expect(fitJob).toHaveBeenCalledWith(4, 'score')
+    expect(changed).toHaveBeenCalled()
+  })
+
+  it('offers no link button when the job has no link', async () => {
+    await mount('Old text')
+    expect(button('Re-evaluate from job link')).toBeUndefined()
+  })
+
   it('explains there is no fit and asks for the description when the page could not be read', async () => {
     await mount(null)
     expect(container.textContent).toContain('could not read')

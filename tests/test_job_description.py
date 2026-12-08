@@ -111,3 +111,48 @@ def test_hostile_text_reaches_only_a_toolless_extraction_call(data_dir):
 
 def test_unknown_job_is_404(data_dir):
     assert post(make(data_dir), 99999).status_code == 404
+
+
+def with_fetch(c, text=TEXT, status=200):
+    from jobmecloud.llm.search import FetchResult
+    c.app.state.fetched = []
+
+    def fetch(url):
+        c.app.state.fetched.append(url)
+        return FetchResult(url, status, text)
+
+    c.app.state.check_fetch = fetch
+
+
+def test_a_pasted_link_is_fetched_and_its_page_becomes_the_description(data_dir):
+    c = make(data_dir)
+    with_fetch(c)
+    job = add_job(c.app.state.engine, description=None)
+    r = post(c, job, "https://jobs.northwind.example/roles/1001")
+    assert r.status_code == 200 and c.app.state.fetched == ["https://jobs.northwind.example/roles/1001"]
+    assert detail(c, job)["description"].startswith("Director of Software Engineering")
+
+
+def test_use_job_link_reads_the_link_the_job_already_has(data_dir):
+    c = make(data_dir)
+    with_fetch(c)
+    job = add_job(c.app.state.engine, description="old text", apply_url="https://jobs.northwind.example/roles/7")
+    r = c.post(f"/api/jobs/{job}/description", json={"text": "", "use_job_link": True})
+    assert r.status_code == 200 and c.app.state.fetched == ["https://jobs.northwind.example/roles/7"]
+    assert detail(c, job)["description"].startswith("Director of Software Engineering")
+
+
+def test_use_job_link_without_a_saved_link_says_so(data_dir):
+    c = make(data_dir)
+    with_fetch(c)
+    job = add_job(c.app.state.engine, description=None, apply_url=None)
+    r = c.post(f"/api/jobs/{job}/description", json={"text": "", "use_job_link": True})
+    assert r.status_code == 400 and "no link" in r.json()["detail"]
+
+
+def test_an_unreadable_link_keeps_the_old_description(data_dir):
+    c = make(data_dir)
+    with_fetch(c, text="", status=404)
+    job = add_job(c.app.state.engine, description="old text", apply_url="https://jobs.northwind.example/roles/7")
+    r = c.post(f"/api/jobs/{job}/description", json={"text": "", "use_job_link": True})
+    assert r.status_code == 422 and detail(c, job)["description"] == "old text"

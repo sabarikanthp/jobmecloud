@@ -92,12 +92,13 @@ def fit(job_id: int, body: FitIn, request: Request) -> dict:
 
 
 class DescriptionIn(BaseModel):
-    text: str = ""
+    text: str = ""  # the job's text, or a single link to read it from
+    use_job_link: bool = False  # read the link the job already has
 
 
 @router.post("/jobs/{job_id}/description")
 def description(job_id: int, body: DescriptionIn, request: Request) -> dict:
-    """Paste the job description for a job that could not be read, then judge it with POST /jobs/{id}/fit."""
+    """Paste the job description (or a link to it) for a job, then judge it with POST /jobs/{id}/fit."""
     state = request.app.state
     settings = load_settings(state.data_dir)
     try:
@@ -111,7 +112,8 @@ def description(job_id: int, body: DescriptionIn, request: Request) -> dict:
             raise HTTPException(404, "That job was not found.")
         try:
             result = add_description(session, job, text=body.text, provider=provider, model=model,
-                                     prices=settings.prices, cap=settings.caps.max_spend_per_run_usd, now=now)
+                                     prices=settings.prices, cap=settings.caps.max_spend_per_run_usd, now=now,
+                                     fetch=state.check_fetch, use_job_link=body.use_job_link)
         except CheckError as e:
             raise HTTPException(e.status, e.message)
         session.refresh(job)

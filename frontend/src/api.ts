@@ -697,8 +697,11 @@ export const askSimilar = (id: number) =>
     { method: 'POST' },
   )
 
-export const saveDescription = (id: number, text: string) =>
-  request<{ details_read: boolean; message: string | null; truncated: boolean }>(`/jobs/${id}/description`, post({ text }))
+export const saveDescription = (id: number, text: string, useJobLink = false) =>
+  request<{ details_read: boolean; message: string | null; truncated: boolean }>(
+    `/jobs/${id}/description`,
+    post({ text, use_job_link: useJobLink }),
+  )
 
 export interface CheckedJob {
   id: number
