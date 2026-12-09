@@ -51,9 +51,13 @@ export default function ReEvaluate({
         if (!saved.details_read && saved.message) setNote(`Your description was saved, but its details could not be read: ${saved.message}`)
       }
     } catch (e) {
-      setError(errorText(e))
-      setPhase('idle')
-      return
+      // A link that cannot be read is not a reason to stop when the job already has its text: judge that instead.
+      if (!(fromJobLink && hasDescription)) {
+        setError(errorText(e))
+        setPhase('idle')
+        return
+      }
+      setNote("The job's link could not be read, so the description you saved was used.")
     }
     try {
       setPhase('judging')
@@ -76,7 +80,7 @@ export default function ReEvaluate({
           <button type="button" className="primary" disabled={busy || !step} onClick={() => void run(true)}>
             Re-evaluate from job link
           </button>{' '}
-          <span className="help">Reads the job&apos;s page again and judges the fit.</span>
+          <span className="help">Reads the job&apos;s page again and judges the fit. If the page can&apos;t be read, the description you saved is used.</span>
         </p>
       )}
       {!hasDescription && (

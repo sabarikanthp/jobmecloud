@@ -65,6 +65,24 @@ describe('ReEvaluate', () => {
     expect(changed).toHaveBeenCalled()
   })
 
+  it('uses the saved description when the job link cannot be read', async () => {
+    vi.mocked(saveDescription).mockRejectedValue(new Error("JobMeCloud couldn't read that page."))
+    await mount('Pasted text', 'https://jobs.example.com/1')
+    await click(button('Re-evaluate from job link'))
+    expect(fitJob).toHaveBeenCalledWith(4, 'score')
+    expect(container.textContent).toContain('so the description you saved was used')
+    expect(container.textContent).not.toContain("couldn't read that page")
+    expect(container.textContent).toContain('Solid platform background.')
+  })
+
+  it('still stops with the reason when the link cannot be read and nothing is saved', async () => {
+    vi.mocked(saveDescription).mockRejectedValue(new Error("JobMeCloud couldn't read that page."))
+    await mount(null, 'https://jobs.example.com/1')
+    await click(button('Re-evaluate from job link'))
+    expect(fitJob).not.toHaveBeenCalled()
+    expect(container.textContent).toContain("couldn't read that page")
+  })
+
   it('offers no link button when the job has no link', async () => {
     await mount('Old text')
     expect(button('Re-evaluate from job link')).toBeUndefined()

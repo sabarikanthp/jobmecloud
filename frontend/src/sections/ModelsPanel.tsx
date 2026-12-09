@@ -9,6 +9,8 @@ import {
 } from '../api.ts'
 import Tip from '../components/Tip.tsx'
 
+const OTHER = '__other__'
+
 export default function ModelsPanel({
   providers,
   savedSteps,
@@ -24,6 +26,7 @@ export default function ModelsPanel({
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
   const [saved, setSaved] = useState(false)
+  const [typing, setTyping] = useState<Record<string, boolean>>({}) // steps whose model is being typed in
 
   useEffect(() => {
     getModels()
@@ -90,7 +93,10 @@ export default function ModelsPanel({
       <h4>Models for each job</h4>
       {info.steps.map((s) => {
         const kind = kindOf(providerFor(s.id))
-        const listId = `models-${s.id}`
+        const current = modelFor(s.id).trim()
+        // The model in use comes first, then the suggestions; "Other…" lets you type any model name.
+        const options = [...new Set([...(current ? [current] : []), ...(kind ? info.recommended[kind] : [])])]
+        const typeIt = !!typing[s.id] || options.length === 0
         return (
           <div className="field" key={s.id}>
             <div className="field-label">
@@ -109,17 +115,36 @@ export default function ModelsPanel({
                   </option>
                 ))}
               </select>
-              <input
-                id={`model-${s.id}`}
-                list={listId}
-                value={modelFor(s.id)}
-                onChange={(e) => update(s.id, { model: e.target.value })}
-              />
-              <datalist id={listId}>
-                {(kind ? info.recommended[kind] : []).map((m) => (
-                  <option key={m} value={m} />
-                ))}
-              </datalist>
+              {options.length > 0 && (
+                <select
+                  id={`model-${s.id}`}
+                  aria-label={`${s.label} model`}
+                  value={typeIt ? OTHER : current}
+                  onChange={(e) => {
+                    if (e.target.value === OTHER) setTyping((t) => ({ ...t, [s.id]: true }))
+                    else {
+                      setTyping((t) => ({ ...t, [s.id]: false }))
+                      update(s.id, { model: e.target.value })
+                    }
+                  }}
+                >
+                  {options.map((m) => (
+                    <option key={m} value={m}>
+                      {m === current ? `${m} (current)` : m}
+                    </option>
+                  ))}
+                  <option value={OTHER}>Other…</option>
+                </select>
+              )}
+              {typeIt && (
+                <input
+                  id={options.length === 0 ? `model-${s.id}` : undefined}
+                  aria-label={`${s.label} model name`}
+                  placeholder="Model name"
+                  value={modelFor(s.id)}
+                  onChange={(e) => update(s.id, { model: e.target.value })}
+                />
+              )}
             </div>
           </div>
         )
