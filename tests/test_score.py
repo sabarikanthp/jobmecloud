@@ -67,3 +67,9 @@ def test_no_about_the_person_block_when_nothing_was_given():
     from jobmecloud.config.profile import UserProfile
     assert "About the person (" not in _prompt_for(UserProfile())[0]
     assert "About the person (" not in _prompt_for(None)[0]
+
+
+def test_the_score_weighs_required_items_over_nice_to_haves():
+    system = _prompt_for(None)[1]
+    assert "nice to have" in system and "preferred" in system and "bonus" in system and "optional" in system
+    assert "mainly from what the posting requires" in system and "marked as minor" in system
