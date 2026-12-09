@@ -47,7 +47,13 @@ SCORE_SYSTEM = (
     "What the person says about themselves under \"About the person\" is true: use it to meet requirements such as "
     "citizenship, security clearance or work authorization. Only a requirement the posting states and the person "
     "does not meet counts against the fit. Anything the posting does not say, such as which states it hires remote "
-    "workers in, is not a gap: do not mention it in reasons or gaps and do not lower the score for it."
+    "workers in, is not a gap: do not mention it in reasons or gaps and do not lower the score for it. "
+    "Weigh the posting's requirements by how it words them. The score comes mainly from what the posting requires "
+    "(\"required\", \"must have\", the core responsibilities, the main stack and the stated years of experience). "
+    "Items it calls nice to have, preferred, a plus, bonus, optional, desirable, secondary or \"familiarity with\" "
+    "change the score only slightly: missing one costs a point or two, never more than a few in total, and a "
+    "strong match on the required items stays a strong match. List missing required items first in gaps, and "
+    "mention a missing nice-to-have only briefly at the end, marked as minor."
 )
 
 
