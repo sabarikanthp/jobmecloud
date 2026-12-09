@@ -2,12 +2,13 @@ import { useEffect, useState } from 'react'
 import { getUser, saveUser, type UserProfile } from '../api.ts'
 import SectionCard, { type SectionMode } from '../components/SectionCard.tsx'
 
-const EMPTY: UserProfile = { name: '', email: '', phone: '', location: '', linkedin_url: '', links: [] }
+const EMPTY: UserProfile = { name: '', email: '', phone: '', location: '', linkedin_url: '', links: [], fit_context: [] }
 
 export default function AboutYouSection({ mode, onSaved }: { mode: SectionMode; onSaved?: () => void | Promise<void> }) {
   const [user, setUser] = useState<UserProfile>(EMPTY)
   const [savedUser, setSavedUser] = useState<UserProfile>(EMPTY)
   const [links, setLinks] = useState('')
+  const [fitContext, setFitContext] = useState('')
   const [loaded, setLoaded] = useState(false)
   const [loadError, setLoadError] = useState('')
 
@@ -15,6 +16,7 @@ export default function AboutYouSection({ mode, onSaved }: { mode: SectionMode; 
     setUser(u)
     setSavedUser(u)
     setLinks(u.links.join('\n'))
+    setFitContext(u.fit_context.join('\n'))
   }
 
   useEffect(() => {
@@ -30,6 +32,10 @@ export default function AboutYouSection({ mode, onSaved }: { mode: SectionMode; 
     const saved = await saveUser({
       ...user,
       links: links
+        .split('\n')
+        .map((l) => l.trim())
+        .filter(Boolean),
+      fit_context: fitContext
         .split('\n')
         .map((l) => l.trim())
         .filter(Boolean),
@@ -84,6 +90,19 @@ export default function AboutYouSection({ mode, onSaved }: { mode: SectionMode; 
             Other links (one per line)
             <textarea rows={3} value={links} onChange={(e) => setLinks(e.target.value)} />
             <span className="help">Your website, portfolio or anything else you want on your resume.</span>
+          </label>
+          <label>
+            What the fit score should know about you (one item per line)
+            <textarea
+              rows={6}
+              value={fitContext}
+              onChange={(e) => setFitContext(e.target.value)}
+              placeholder={'US citizen\nCan obtain a Secret clearance\nOpen to relocating within Maryland'}
+            />
+            <span className="help">
+              Facts the AI uses when it judges how well a job fits, both in the daily search and when you re-evaluate a
+              job. Citizenship, clearance, work authorization, where you can work, anything a posting might ask about.
+            </span>
           </label>
         </>
       )}

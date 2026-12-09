@@ -47,6 +47,7 @@ export interface UserProfile {
   location: string
   linkedin_url: string
   links: string[]
+  fit_context: string[]
 }
 
 /** Fired after any successful write, so parts of the page (like the menu count) can refresh. */

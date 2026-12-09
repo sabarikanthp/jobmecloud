@@ -27,6 +27,7 @@ class UserProfile(_Model):
     location: str = ""
     linkedin_url: str = ""
     links: CleanList = []
+    fit_context: CleanList = []  # facts about the person (one per line) given to the AI when it judges a job's fit
 
 
 class SearchProfile(_Model):

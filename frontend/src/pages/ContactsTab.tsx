@@ -9,7 +9,7 @@ import {
   type JobRow,
 } from '../api.ts'
 import FollowUpList from '../components/FollowUpList.tsx'
-import { useNav } from '../nav.tsx'
+import JobLink from '../components/JobLink.tsx'
 import { ContactForm } from './JobContacts.tsx'
 import { AddFollowUpForm } from './JobFollowUps.tsx'
 import { errorText } from './jobFormat.ts'
@@ -25,7 +25,6 @@ function ContactCard({
   jobs: JobRow[]
   onChanged: () => void | Promise<void>
 }) {
-  const { openJob } = useNav()
   const [mode, setMode] = useState<'view' | 'edit' | 'followup'>('view')
   const [confirming, setConfirming] = useState(false)
   const [busy, setBusy] = useState(false)
@@ -89,9 +88,7 @@ function ContactCard({
       <div>
         {jobId !== null && (
           <>
-            <button type="button" className="link" onClick={() => openJob(jobId)}>
-              {contact.job_title ?? `Job ${jobId}`}
-            </button>
+            <JobLink id={jobId}>{contact.job_title ?? `Job ${jobId}`}</JobLink>
             {' · '}
           </>
         )}

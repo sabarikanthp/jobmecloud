@@ -4,7 +4,7 @@ import ReEvaluate from '../components/ReEvaluate.tsx'
 import RepeatBanner from '../components/RepeatBanner.tsx'
 import StatusActions from '../components/StatusActions.tsx'
 import StatusBadge from '../components/StatusBadge.tsx'
-import { useNav } from '../nav.tsx'
+import PageLink from '../components/PageLink.tsx'
 import DocsActions from './DocsActions.tsx'
 import JobContacts from './JobContacts.tsx'
 import JobDetails from './JobDetails.tsx'
@@ -18,7 +18,6 @@ import CopyForClaude from '../components/CopyForClaude.tsx'
 import { jobRef } from '../claudeRef.ts'
 
 export default function JobPage({ id }: { id: number }) {
-  const { go, openPrep } = useNav()
   const [job, setJob] = useState<JobDetail | null>(null)
   const [error, setError] = useState('')
   const [resumes, setResumes] = useState<ResumeList | null>(null)
@@ -54,9 +53,7 @@ export default function JobPage({ id }: { id: number }) {
 
   const back = (
     <p>
-      <button type="button" onClick={() => go('Jobs')}>
-        Back to jobs
-      </button>
+      <PageLink page="Jobs">Back to jobs</PageLink>
     </p>
   )
 
@@ -202,9 +199,9 @@ export default function JobPage({ id }: { id: number }) {
       <JobFollowUps jobId={job.id} rows={job.followups} onChanged={reload} />
       <JobInterviews jobId={job.id} rows={job.interviews} onChanged={reload} />
       <div className="row">
-        <button type="button" onClick={() => openPrep(job.id)}>
+        <PageLink page="Interview Prep" jobId={job.id}>
           Interview prep
-        </button>
+        </PageLink>
       </div>
       <Notes key={job.id} job={job} onChanged={reload} />
       <Timeline job={job} />

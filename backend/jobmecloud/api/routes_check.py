@@ -4,7 +4,7 @@ from fastapi import APIRouter, HTTPException, Request
 from pydantic import BaseModel
 from sqlmodel import Session
 
-from jobmecloud.config.profile import load_resume, load_search
+from jobmecloud.config.profile import load_resume, load_search, load_user
 from jobmecloud.config.settings import load_settings
 from jobmecloud.db.models import Job
 from jobmecloud.jobs.check import CheckError, add_description, discover_description, fit_job, model_choices, read_job
@@ -94,6 +94,7 @@ def evaluate(job_id: int, request: Request, body: FitIn | None = None) -> dict:
             result = fit_job(
                 session, job, step=step, settings=settings, builder=state.provider_builder,
                 profile=load_search(state.data_dir), resume=load_resume(state.data_dir), today=today, now=now,
+                user=load_user(state.data_dir),
             )
         except CheckError as e:
             raise HTTPException(e.status, e.message)
@@ -118,6 +119,7 @@ def fit(job_id: int, body: FitIn, request: Request) -> dict:
             result = fit_job(
                 session, job, step=body.model, settings=settings, builder=state.provider_builder,
                 profile=load_search(state.data_dir), resume=load_resume(state.data_dir), today=today, now=now,
+                user=load_user(state.data_dir),
             )
         except CheckError as e:
             raise HTTPException(e.status, e.message)

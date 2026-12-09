@@ -1,6 +1,7 @@
 import type { JobSummary, ResumeEntry } from '../api.ts'
 import StatusActions from '../components/StatusActions.tsx'
 import StatusBadge from '../components/StatusBadge.tsx'
+import JobLink from '../components/JobLink.tsx'
 import { ApplyLink, Chips } from './JobParts.tsx'
 import DocsActions from './DocsActions.tsx'
 import { canMakeDocs, formatPay, matchText } from './jobFormat.ts'
@@ -29,7 +30,9 @@ export default function ReadyCard({
   return (
     <div className="card match-card">
       <h3>
-        {job.employer} — {job.title}
+        <JobLink id={job.id}>
+          {job.employer} — {job.title}
+        </JobLink>
       </h3>
       <p>
         <StatusBadge status={job.status} />

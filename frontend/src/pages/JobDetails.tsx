@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import { fmtDate, getJobFields, setJobFields, type JobDetail, type JobField } from '../api.ts'
-import { useNav } from '../nav.tsx'
+import PageLink from '../components/PageLink.tsx'
 import { errorText } from './jobFormat.ts'
 
 function show(field: JobField, value: string): string {
@@ -43,7 +43,6 @@ function ValueInput({
 
 /** The job's custom fields: the ones with a value, each editable, and a way to add another. */
 export default function JobDetails({ job, onChanged }: { job: JobDetail; onChanged: () => void | Promise<void> }) {
-  const { go } = useNav()
   const [fields, setFields] = useState<JobField[] | null>(null)
   const [error, setError] = useState('')
   const [busy, setBusy] = useState(false)
@@ -95,9 +94,7 @@ export default function JobDetails({ job, onChanged }: { job: JobDetail; onChang
       {fields !== null && fields.length === 0 && (
         <p className="help">
           No extra fields yet.{' '}
-          <button type="button" className="link" onClick={() => go('Settings')}>
-            Add a field in Settings
-          </button>
+          <PageLink page="Settings">Add a field in Settings</PageLink>
         </p>
       )}
       {filled.length > 0 && (

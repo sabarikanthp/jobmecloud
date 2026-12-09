@@ -43,6 +43,7 @@ body {
   cursor: pointer;
 }
 .nav-item:hover { background: var(--bg); }
+a.nav-item { display: block; text-decoration: none; }
 .nav-count {
   float: right;
   min-width: 20px;

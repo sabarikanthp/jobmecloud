@@ -48,3 +48,22 @@ def test_score_keeps_only_profile_deal_breakers():
     prof = SearchProfile(deal_breakers=["Requires security clearance"])
     s = score_job(FakeProvider(replies=[reply]), "m", post(), prof, None, CostTracker({}, 0))
     assert s.deal_breakers == [RuleResult("Requires security clearance", False, "Needs TS")]
+
+
+def _prompt_for(user):
+    p = FakeProvider(replies=[json.dumps({"score": 80, "deal_breakers": [], "warnings": [], "reasons": "", "gaps": ""})])
+    score_job(p, "m", post(), SearchProfile(), None, CostTracker({}, 0), user)
+    return p.calls[0]["messages"][0]["content"], p.calls[0]["system"]
+
+
+def test_what_the_person_told_about_themselves_is_given_to_the_score():
+    from jobmecloud.config.profile import UserProfile
+    prompt, system = _prompt_for(UserProfile(location="Baltimore, MD", fit_context=["US citizen", "Can obtain a Secret clearance"]))
+    assert "Lives in: Baltimore, MD" in prompt and "- US citizen" in prompt and "- Can obtain a Secret clearance" in prompt
+    assert "does not say" in system and "is true" in system  # unstated things are not gaps; their facts are true
+
+
+def test_no_about_the_person_block_when_nothing_was_given():
+    from jobmecloud.config.profile import UserProfile
+    assert "About the person (" not in _prompt_for(UserProfile())[0]
+    assert "About the person (" not in _prompt_for(None)[0]

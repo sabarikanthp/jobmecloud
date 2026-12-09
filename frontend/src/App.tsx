@@ -3,6 +3,7 @@ import { getSetup } from './api.ts'
 import { followUpBadge, useFollowUpCounts } from './followUps.ts'
 import { authEnabled, logout } from './auth.ts'
 import { NavProvider, PAGES, useNav } from './nav.tsx'
+import PageLink from './components/PageLink.tsx'
 import Connect from './pages/Connect.tsx'
 import Dashboard from './pages/Dashboard.tsx'
 import FollowUps from './pages/FollowUps.tsx'
@@ -24,7 +25,7 @@ export default function App() {
 }
 
 function Shell() {
-  const { page, go } = useNav()
+  const { page } = useNav()
   const [finished, setFinished] = useState<boolean | null>(null)
   const [error, setError] = useState('')
   const badge = followUpBadge(useFollowUpCounts())
@@ -44,19 +45,14 @@ function Shell() {
       <nav className="nav" aria-label="Main">
         <div className="brand">JobMeCloud</div>
         {PAGES.map((p) => (
-          <button
-            key={p}
-            className={p === page ? 'nav-item active' : 'nav-item'}
-            aria-current={p === page ? 'page' : undefined}
-            onClick={() => go(p)}
-          >
+          <PageLink key={p} page={p} className={p === page ? 'nav-item active' : 'nav-item'} current={p === page}>
             {p}
             {p === 'Follow-ups' && badge && (
               <span className={badge.overdue ? 'nav-count overdue' : 'nav-count'} role="img" aria-label={badge.label}>
                 {badge.text}
               </span>
             )}
-          </button>
+          </PageLink>
         ))}
         {authEnabled() && (
           <button className="nav-item" onClick={logout}>
