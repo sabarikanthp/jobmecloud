@@ -20,6 +20,7 @@ import RepeatBanner from '../components/RepeatBanner.tsx'
 import StatusActions from '../components/StatusActions.tsx'
 import StatusBadge from '../components/StatusBadge.tsx'
 import Tip from '../components/Tip.tsx'
+import JobLink from '../components/JobLink.tsx'
 import { ApplyLink, Chips } from './JobParts.tsx'
 import MakeDocsButton from './MakeDocsButton.tsx'
 import ReadyCard from './ReadyCard.tsx'
@@ -279,7 +280,9 @@ export default function Today() {
               {noDocs.map(({ job }) => (
                 <div className="card match-card" key={job.id}>
                   <h3>
-                    {job.employer} — {job.title}
+                    <JobLink id={job.id}>
+                      {job.employer} — {job.title}
+                    </JobLink>
                   </h3>
                   <p>
                     <StatusBadge status={job.status} />
@@ -340,7 +343,10 @@ export default function Today() {
                           <strong>{job.match_score}%</strong>
                         </td>
                         <td className="job-cell">
-                          {job.employer} — {job.title} <StatusBadge status={job.status} /> <ApplyLink job={job} />
+                          <JobLink id={job.id}>
+                            {job.employer} — {job.title}
+                          </JobLink>{' '}
+                          <StatusBadge status={job.status} /> <ApplyLink job={job} />
                           <RepeatBanner job={job} onChanged={changed} />
                           {job.flags.length > 0 && (
                             <div className="flag-list">
@@ -384,7 +390,10 @@ export default function Today() {
                     {unread.map(({ job }) => (
                       <tr key={job.id}>
                         <td className="job-cell">
-                          {job.employer} — {job.title} <StatusBadge status={job.status} />{' '}
+                          <JobLink id={job.id}>
+                            {job.employer} — {job.title}
+                          </JobLink>{' '}
+                          <StatusBadge status={job.status} />{' '}
                           <ApplyLink job={job} label="Open posting" />
                         </td>
                         <td className="nowrap" data-label="Pay">{formatPay(job.pay_min, job.pay_max)}</td>
@@ -410,7 +419,10 @@ export default function Today() {
               <ul>
                 {rows.map((row) => (
                   <li key={`${row.outcome}-${row.job.id}`}>
-                    {row.job.employer} — {row.job.title}: {outcomeLabel(row)} <StatusBadge status={row.job.status} />
+                    <JobLink id={row.job.id}>
+                      {row.job.employer} — {row.job.title}
+                    </JobLink>
+                    : {outcomeLabel(row)} <StatusBadge status={row.job.status} />
                     {matchText(row.job.match_score) && <> · {matchText(row.job.match_score)}</>}
                     {outcomeReason(row) && <div className="help">{outcomeReason(row)}</div>}
                   </li>

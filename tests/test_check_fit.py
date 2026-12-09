@@ -185,3 +185,13 @@ def test_a_slow_ai_answer_is_reported_in_plain_words_and_changes_nothing(data_di
     r = fit(app, job)
     assert r.status_code == 504 and "took too long" in r.json()["detail"].lower()
     assert stored(app, job).model_dump() == before
+
+
+def test_the_fit_uses_what_the_person_said_about_themselves(app):
+    c = TestClient(app)
+    assert c.put("/api/profile/user", json={"name": "A", "fit_context": ["US citizen", "  ", "Can obtain a Secret clearance"]}).json()["fit_context"] == [
+        "US citizen", "Can obtain a Secret clearance"]
+    job = add_job(app.state.engine)
+    assert fit(app, job).status_code == 200
+    prompt = app.state.providers["fake"].calls[-1]["messages"][0]["content"]
+    assert "- US citizen" in prompt and "- Can obtain a Secret clearance" in prompt

@@ -1,15 +1,14 @@
 import { useState, type FormEvent } from 'react'
 import { fmtDate, followUpAction, type FollowUpAction, type FollowUpRow } from '../api.ts'
 import { daysFromTodayISO, todayISO, tomorrowISO } from '../dates.ts'
-import { useNav } from '../nav.tsx'
 import { errorText } from '../pages/jobFormat.ts'
 import { followUpRef } from '../claudeRef.ts'
 import CopyForClaude from './CopyForClaude.tsx'
+import JobLink from './JobLink.tsx'
 
 const FORMS: Record<string, string> = { done: 'Done', snooze: 'Snooze', reschedule: 'Reschedule' }
 
 function Row({ row, onChanged, compact }: { row: FollowUpRow; onChanged: () => void | Promise<void>; compact: boolean }) {
-  const { openJob } = useNav()
   const [form, setForm] = useState<FollowUpAction | null>(null)
   const [date, setDate] = useState('')
   const [outcome, setOutcome] = useState('')
@@ -61,9 +60,7 @@ function Row({ row, onChanged, compact }: { row: FollowUpRow; onChanged: () => v
           <>
             {' · '}
             {jobId !== null ? (
-              <button type="button" className="link" onClick={() => openJob(jobId)}>
-                {what}
-              </button>
+              <JobLink id={jobId}>{what}</JobLink>
             ) : (
               what
             )}

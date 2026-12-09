@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { fmtDate, listFollowUps, type FollowUpRow } from '../api.ts'
 import FollowUpList from '../components/FollowUpList.tsx'
-import { useNav } from '../nav.tsx'
+import JobLink from '../components/JobLink.tsx'
 import { AddFollowUpForm } from './JobFollowUps.tsx'
 import { errorText } from './jobFormat.ts'
 
@@ -28,7 +28,6 @@ function Section({
 }
 
 function DoneItem({ row }: { row: FollowUpRow }) {
-  const { openJob } = useNav()
   const jobId = row.job_id
   return (
     <li>
@@ -37,9 +36,9 @@ function DoneItem({ row }: { row: FollowUpRow }) {
       {jobId !== null ? (
         <>
           {' · '}
-          <button type="button" className="link" onClick={() => openJob(jobId)}>
+          <JobLink id={jobId}>
             {row.employer ?? 'Job'} — {row.job_title ?? ''}
-          </button>
+          </JobLink>
         </>
       ) : (
         row.contact_name && ` · ${row.contact_name}`

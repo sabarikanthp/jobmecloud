@@ -25,7 +25,7 @@ from jobmecloud.agents.jobscout.search_agent import Candidate, find_candidates, 
 from jobmecloud.applydocs.make_docs import STAGE_WRITING, DocsSetupError, make_docs
 from jobmecloud.applydocs.output import FileInUseError
 from jobmecloud.applydocs.pages import PageCounter, unverified_page_counter
-from jobmecloud.config.profile import MasterResume, SearchProfile, load_resume, load_search
+from jobmecloud.config.profile import MasterResume, SearchProfile, UserProfile, load_resume, load_search, load_user
 from jobmecloud.config.settings import DAYS, ProviderConfig, Settings, load_settings
 from jobmecloud.db.models import Job, Run, RunJob, WatchlistEmployer
 from jobmecloud.db.retry import retry_on_conflict
@@ -102,6 +102,7 @@ class _Context:
     resume: MasterResume | None
     models: dict[str, tuple[Provider, str]]
     costs: CostTracker
+    user: UserProfile = field(default_factory=UserProfile)
     found: int = 0
     new: int = 0
     excluded: int = 0
@@ -199,6 +200,7 @@ def execute_run(data_dir: Path, engine: Engine, run_id: int, deps: RunDeps, now:
                 settings=settings,
                 profile=load_search(data_dir),
                 resume=load_resume(data_dir),
+                user=load_user(data_dir),
                 models=_resolve_models(settings, deps, STEPS if source is None else EMAIL_STEPS),
                 costs=CostTracker(settings.prices, settings.caps.max_spend_per_run_usd),
                 origin="scout" if source is None else "email",
@@ -402,7 +404,7 @@ def _read_new(ctx: _Context, c: Candidate, indexes: _Indexes) -> None:
         outcome = "excluded"
     elif readable:
         provider, model = ctx.models["score"]
-        result = score_job(provider, model, posting, ctx.profile, ctx.resume, ctx.costs)
+        result = score_job(provider, model, posting, ctx.profile, ctx.resume, ctx.costs, ctx.user)
         job.match_score, job.reasons, job.gaps = result.score, result.reasons, result.gaps
         hard_rules += [d.as_dict() for d in result.deal_breakers]
         flags += result.warnings

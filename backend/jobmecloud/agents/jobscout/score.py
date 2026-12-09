@@ -5,7 +5,7 @@ from dataclasses import dataclass
 
 from jobmecloud.agents.jobscout.extract import Posting
 from jobmecloud.agents.jobscout.rules import RuleResult
-from jobmecloud.config.profile import MasterResume, SearchProfile
+from jobmecloud.config.profile import MasterResume, SearchProfile, UserProfile
 from jobmecloud.llm.pricing import CostTracker
 from jobmecloud.llm.structured import complete_json
 from jobmecloud.llm.types import Provider
@@ -43,7 +43,11 @@ SCORE_SCHEMA = _obj({
 
 SCORE_SYSTEM = (
     "You compare a job posting with a job seeker's profile and score the match. "
-    "Use only facts in the posting and the profile. Be honest about gaps."
+    "Use only facts in the posting and the profile. Be honest about gaps. "
+    "What the person says about themselves under \"About the person\" is true: use it to meet requirements such as "
+    "citizenship, security clearance or work authorization. Only a requirement the posting states and the person "
+    "does not meet counts against the fit. Anything the posting does not say, such as which states it hires remote "
+    "workers in, is not a gap: do not mention it in reasons or gaps and do not lower the score for it."
 )
 
 
@@ -60,7 +64,9 @@ def _bullets(items: list[str]) -> str:
     return "\n".join(f"- {i}" for i in items) if items else "(none)"
 
 
-def _build_prompt(posting: Posting, profile: SearchProfile, resume: MasterResume | None) -> str:
+def _build_prompt(
+    posting: Posting, profile: SearchProfile, resume: MasterResume | None, user: UserProfile | None = None
+) -> str:
     parts = [
         f"Scoring rubric:\n{RUBRIC}\nReturn score as a whole number from 0 to 100.",
         "What the person wants:\n"
@@ -76,6 +82,12 @@ def _build_prompt(posting: Posting, profile: SearchProfile, resume: MasterResume
         "Skills the person does not have (do not credit the person with these):\n"
         + _bullets(profile.do_not_claim),
     ]
+    if user is not None and (user.location or user.fit_context):
+        parts.append(
+            "About the person (facts they gave you):\n"
+            + (f"Lives in: {user.location}\n" if user.location else "")
+            + (_bullets(user.fit_context) if user.fit_context else "")
+        )
     if resume is not None:
         roles = [f"{r.title} at {r.employer}" for r in resume.roles]
         parts.append(
@@ -127,12 +139,13 @@ def score_job(
     profile: SearchProfile,
     resume: MasterResume | None,
     costs: CostTracker,
+    user: UserProfile | None = None,
 ) -> Score:
     data, usage = complete_json(
         provider,
         model=model,
         system=SCORE_SYSTEM,
-        prompt=_build_prompt(posting, profile, resume),
+        prompt=_build_prompt(posting, profile, resume, user),
         schema=SCORE_SCHEMA,
     )
     costs.add(model, usage)

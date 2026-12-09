@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import { fmtDate, getDashboard, type DashboardData } from '../api.ts'
 import { Bars, Columns } from '../components/Bars.tsx'
 import FollowUpList from '../components/FollowUpList.tsx'
-import { useNav } from '../nav.tsx'
+import PageLink from '../components/PageLink.tsx'
 import { errorText } from './jobFormat.ts'
 
 const WEEKS = [4, 8, 12, 26, 52]
@@ -22,7 +22,6 @@ function conversion(prev: number, value: number, prevLabel: string): string | un
 }
 
 export default function Dashboard() {
-  const { go } = useNav()
   const [weeks, setWeeks] = useState(12)
   const [data, setData] = useState<DashboardData | null>(null)
   const [error, setError] = useState('')
@@ -133,9 +132,7 @@ export default function Dashboard() {
               </>
             )}
             <div className="row">
-              <button type="button" className="link" onClick={() => go('Follow-ups')}>
-                See all
-              </button>
+              <PageLink page="Follow-ups">See all</PageLink>
             </div>
           </section>
         </div>

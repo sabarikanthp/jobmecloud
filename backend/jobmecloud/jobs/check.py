@@ -20,7 +20,7 @@ from jobmecloud.agents.jobscout.pipeline import AI_FAILED_FLAG, NOT_READ_FLAG, R
 from jobmecloud.agents.jobscout.score import score_job
 from jobmecloud.agents.jobscout.search_agent import Candidate
 from jobmecloud.config.defaults import STEP_NAMES
-from jobmecloud.config.profile import MasterResume, SearchProfile
+from jobmecloud.config.profile import MasterResume, SearchProfile, UserProfile
 from jobmecloud.config.settings import Price, ProviderConfig, Settings
 from jobmecloud.db.models import Job
 from jobmecloud.jobs import tracking
@@ -253,6 +253,7 @@ def fit_job(
     resume: MasterResume | None,
     today: date,
     now: datetime,
+    user: UserProfile | None = None,
 ) -> FitResult:
     """Judge how well a saved job fits, with the AI behind `step`; the job changes only if the AI answers."""
     deadline = time.monotonic() + CHECK_BUDGET_SECONDS
@@ -267,7 +268,7 @@ def fit_job(
     posting = _posting_of(job)
     costs = CostTracker(settings.prices, settings.caps.max_spend_per_run_usd)
     # May raise or run out of time: nothing is touched yet.
-    result = within(deadline, score_job, provider, model, posting, profile, resume, costs)
+    result = within(deadline, score_job, provider, model, posting, profile, resume, costs, user)
 
     rules = [r.as_dict() for r in code_rules(posting, profile)] + [d.as_dict() for d in result.deal_breakers]
     kept = [REPOST_FLAG] if REPOST_FLAG in (job.flags or []) else []
