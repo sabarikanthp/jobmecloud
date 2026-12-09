@@ -7,7 +7,9 @@ from sqlmodel import Session
 from jobmecloud.config.profile import load_resume, load_search, load_user
 from jobmecloud.config.settings import load_settings
 from jobmecloud.db.models import Job
-from jobmecloud.jobs.check import CheckError, add_description, discover_description, fit_job, model_choices, read_job
+from jobmecloud.jobs.check import (
+    CheckError, add_description, discover_description, fit_job, model_choices, preview_fit, read_job,
+)
 from jobmecloud.jobs.tracking import allowed_next
 from jobmecloud.llm.connection import friendly_message
 from jobmecloud.llm.errors import ProviderError
@@ -58,14 +60,51 @@ class FitIn(BaseModel):
     model: str = "score"
 
 
+class PreviewIn(BaseModel):
+    input: str = ""  # the posting's text, or a link to it
+    model: str | None = None  # an AI choice id from GET /jobs/check/models; default is the scoring AI
+
+
+@router.post("/jobs/preview-fit")
+def preview(body: PreviewIn, request: Request) -> dict:
+    """Judge a posting's fit with reasons without adding it to JobMe: nothing is saved."""
+    state = request.app.state
+    settings = load_settings(state.data_dir)
+    choices = model_choices(settings)
+    step = body.model or (choices[0]["id"] if choices else "score")
+    try:
+        result = preview_fit(
+            raw=body.input, step=step, settings=settings, builder=state.provider_builder, fetch=state.check_fetch,
+            profile=load_search(state.data_dir), resume=load_resume(state.data_dir), user=load_user(state.data_dir),
+            today=state.today(),
+        )
+    except CheckError as e:
+        raise HTTPException(e.status, e.message)
+    except StepNotConfiguredError as e:
+        raise HTTPException(400, str(e))
+    except ProviderError as e:
+        raise HTTPException(502, friendly_message(e))
+    p = result.posting
+    return {
+        "saved": False, "posting_open": result.open, "truncated": result.truncated,
+        "posting": {"employer": p.employer, "title": p.title, "location": p.location, "work_mode": p.work_mode,
+                    "pay_min": p.pay_min, "pay_max": p.pay_max, "requisition_id": p.requisition_id},
+        "fit": _fit_dict(result.fit, settings),
+    }
+
+
+def _fit_dict(result, settings) -> dict:
+    return {
+        "score": result.score, "cutoff": settings.match_cutoff,
+        "above_cutoff": result.score >= settings.match_cutoff, "reasons": result.reasons,
+        "gaps": result.gaps, "warnings": result.warnings, "rules": result.rules,
+        "model": result.model, "cost_usd": round(result.cost, 4),
+    }
+
+
 def _fit_reply(job: Job, result, settings) -> dict:
     return {
-        "fit": {
-            "score": result.score, "cutoff": settings.match_cutoff,
-            "above_cutoff": result.score >= settings.match_cutoff, "reasons": result.reasons,
-            "gaps": result.gaps, "warnings": result.warnings, "rules": result.rules,
-            "model": result.model, "cost_usd": round(result.cost, 4),
-        },
+        "fit": _fit_dict(result, settings),
         "job": {"id": job.id, "status": job.status, "allowed_next": allowed_next(job),
                 "match_score": job.match_score},
     }

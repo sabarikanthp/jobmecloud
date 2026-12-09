@@ -81,6 +81,17 @@ def add_and_evaluate_job(ctx: ToolContext, args: dict):
     return {"job": job, **fit}
 
 
+@tool("preview_fit", "Judge how well a job posting fits, with the reasons, WITHOUT adding it to JobMe: nothing is "
+                     "saved. Give the posting's text or a link. Uses the owner's AI connection, so there is a daily "
+                     "limit. Use add_and_evaluate_job instead to keep the job.",
+      _schema({"input": {"type": "string", "description": "The posting text, or a link to it"},
+               "model": {"type": "string", "description": "Optional AI choice id; omit for the default"}},
+              ("input",)), write=True, ai_cost=True)
+def preview_fit(ctx: ToolContext, args: dict):
+    return ctx.call("POST", "/api/jobs/preview-fit",
+                    json={"input": str(args.get("input") or ""), **_given(args, "model")})
+
+
 @tool("check_job", "Read a job posting (pasted text or a link), add it to JobMe and score its fit. Uses the owner's AI "
                    "connection, so there is a daily limit.",
       _schema({"input": {"type": "string", "description": "The posting text, or a link to it"}}, ("input",)),

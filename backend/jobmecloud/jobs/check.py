@@ -284,6 +284,63 @@ def fit_job(
 
 
 @dataclass
+class PreviewResult:
+    fit: FitResult
+    posting: Posting
+    open: bool  # False when the page says the job is closed
+    truncated: bool
+
+
+def preview_fit(
+    *,
+    raw: str,
+    step: str,
+    settings: Settings,
+    builder: Callable[[ProviderConfig], Provider],
+    fetch: Callable[[str], FetchResult],
+    profile: SearchProfile,
+    resume: MasterResume | None,
+    user: UserProfile | None,
+    today: date,
+) -> PreviewResult:
+    """Read a posting (its text or a link) and judge how well it fits, saving nothing: no job is added or changed."""
+    deadline = time.monotonic() + CHECK_BUDGET_SECONDS
+    choices = {c["id"] for c in model_choices(settings)}
+    if not choices:
+        raise StepNotConfiguredError("Connect an AI first.")
+    if step not in choices:
+        raise CheckError(UNKNOWN_MODEL_COPY)
+    kind, text = classify_input(raw)
+    if not text:
+        raise CheckError(EMPTY_COPY)
+    if kind == "text" and len(text) < MIN_TEXT_CHARS:
+        raise CheckError(TOO_SHORT_COPY, 422)
+
+    link, is_open = "", True
+    if kind == "link":
+        _check_link(text)
+        page = within(deadline, fetch, text)
+        is_open = check_page(page, "") != "closed"
+        if not 200 <= page.status <= 299 or len(page.text.strip()) < MIN_PAGE_CHARS:
+            raise CheckError(UNREADABLE_COPY, 422)
+        body, link = page.text, text
+    else:
+        body = text
+    truncated = len(body) > MAX_TEXT_CHARS
+    body = body[:MAX_TEXT_CHARS]
+
+    costs = CostTracker(settings.prices, settings.caps.max_spend_per_run_usd)
+    extract_provider, extract_model = provider_for_step(settings, "extract", builder)
+    posting = within(deadline, extract_posting, extract_provider, extract_model,
+                     Candidate(url=link, employer="", title=""), FetchResult(link, 200, body), costs)
+    provider, model = provider_for_step(settings, step, builder)
+    result = within(deadline, score_job, provider, model, posting, profile, resume, costs, user)
+    rules = [r.as_dict() for r in code_rules(posting, profile)] + [d.as_dict() for d in result.deal_breakers]
+    fit = FitResult(result.score, result.reasons, result.gaps, result.warnings, rules, model, costs.cost)
+    return PreviewResult(fit, posting, is_open, truncated)
+
+
+@dataclass
 class DescriptionResult:
     details_read: bool
     message: str | None
