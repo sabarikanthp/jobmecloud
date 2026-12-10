@@ -658,6 +658,8 @@ export const getJobFacets = () =>
 
 export const getJob = (id: number) => request<JobDetail>(`/jobs/${id}`)
 
+export const deleteJob = (id: number) => request<void>(`/jobs/${id}`, { method: 'DELETE' })
+
 export const setStatus = (id: number, body: StatusBody) => request<StatusResult>(`/jobs/${id}/status`, post(body))
 
 export const reopenJob = (id: number, note?: string | null) =>

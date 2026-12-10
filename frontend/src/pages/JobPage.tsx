@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState } from 'react'
-import { getJob, getSettings, listResumes, type JobDetail, type ResumeList } from '../api.ts'
+import { deleteJob, getJob, getSettings, listResumes, type JobDetail, type ResumeList } from '../api.ts'
+import { useNav } from '../nav.tsx'
 import ReEvaluate from '../components/ReEvaluate.tsx'
 import RepeatBanner from '../components/RepeatBanner.tsx'
 import StatusActions from '../components/StatusActions.tsx'
@@ -18,6 +19,7 @@ import CopyForClaude from '../components/CopyForClaude.tsx'
 import { jobRef } from '../claudeRef.ts'
 
 export default function JobPage({ id }: { id: number }) {
+  const { go } = useNav()
   const [job, setJob] = useState<JobDetail | null>(null)
   const [error, setError] = useState('')
   const [resumes, setResumes] = useState<ResumeList | null>(null)
@@ -50,6 +52,16 @@ export default function JobPage({ id }: { id: number }) {
   const { busyId, runDocs } = useDocsRunner(async () => {
     setJob(await getJob(id))
   })
+
+  const remove = async () => {
+    if (!job || !window.confirm(`Delete "${job.employer} — ${job.title}"? This can't be undone.`)) return
+    try {
+      await deleteJob(id)
+      go('Jobs')
+    } catch (e) {
+      setError(errorText(e))
+    }
+  }
 
   const back = (
     <p>
@@ -205,6 +217,16 @@ export default function JobPage({ id }: { id: number }) {
       </div>
       <Notes key={job.id} job={job} onChanged={reload} />
       <Timeline job={job} />
+      <section className="card" aria-labelledby="job-delete">
+        <h2 id="job-delete">Delete this job</h2>
+        <p className="help">
+          Removes the job with its follow-ups, interviews, prep and history. Its contacts stay, unlinked. This can't be
+          undone.
+        </p>
+        <button type="button" className="danger" onClick={remove}>
+          Delete job
+        </button>
+      </section>
     </div>
   )
 }
