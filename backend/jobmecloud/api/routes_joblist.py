@@ -5,7 +5,16 @@ from fastapi import APIRouter, HTTPException, Query, Request
 from sqlalchemy import func
 from sqlmodel import Session, select
 
-from jobmecloud.db.models import Job
+from jobmecloud.db.models import (
+    ActivityLog,
+    Contact,
+    CustomValue,
+    FollowUp,
+    Interview,
+    InterviewPrep,
+    Job,
+    RunJob,
+)
 from jobmecloud.jobs import views
 
 router = APIRouter()
@@ -66,3 +75,24 @@ def job_detail(job_id: int, request: Request) -> dict:
         if job is None:
             raise HTTPException(404, MISSING_COPY)
         return views.job_detail(session, job, request.app.state.today())
+
+
+@router.delete("/jobs/{job_id}", status_code=204)
+def delete_job(job_id: int, request: Request) -> None:
+    """Remove a job and what hangs off it. Contacts are kept (just unlinked); the job's document files are left on disk."""
+    with Session(request.app.state.engine) as session:
+        job = session.get(Job, job_id)
+        if job is None:
+            raise HTTPException(404, MISSING_COPY)
+        for model in (RunJob, Interview, InterviewPrep, CustomValue, FollowUp, ActivityLog):
+            for row in session.exec(select(model).where(model.job_id == job_id)).all():
+                session.delete(row)
+        for contact in session.exec(select(Contact).where(Contact.job_id == job_id)).all():
+            contact.job_id = None
+            session.add(contact)
+        for repost in session.exec(select(Job).where(Job.repost_of_id == job_id)).all():
+            repost.repost_of_id = None
+            session.add(repost)
+        session.flush()
+        session.delete(job)
+        session.commit()
