@@ -11,6 +11,7 @@ import {
   type JobRow,
 } from '../api.ts'
 import { todayISO } from '../dates.ts'
+import ActivityCard from '../components/ActivityCard.tsx'
 import ColumnsPicker from '../components/ColumnsPicker.tsx'
 import JobLink from '../components/JobLink.tsx'
 import CheckJobPanel from '../components/CheckJobPanel.tsx'
@@ -339,6 +340,7 @@ function JobsTab() {
 
   return (
     <div>
+      <ActivityCard version={version} />
       <div className="row">
         <button className="add" onClick={() => setAdding((a) => !a)}>
           Add a job
