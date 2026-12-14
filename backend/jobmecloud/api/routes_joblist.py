@@ -1,8 +1,8 @@
-from datetime import date
+from datetime import date, timedelta
 from typing import Annotated, Literal
 
 from fastapi import APIRouter, HTTPException, Query, Request
-from sqlalchemy import func
+from sqlalchemy import func, or_
 from sqlmodel import Session, select
 
 from jobmecloud.db.models import (
@@ -16,10 +16,12 @@ from jobmecloud.db.models import (
     RunJob,
 )
 from jobmecloud.jobs import views
+from jobmecloud.jobs.tracking import utc_date
 
 router = APIRouter()
 
 MISSING_COPY = "No job with that id"
+ACTIVITY_DAYS = 60  # the longest range the Jobs page slider offers
 
 
 def _pairs(raw: list[str] | None) -> list[tuple[int, str]]:
@@ -66,6 +68,28 @@ def facets(request: Request) -> dict:
         counts = session.exec(select(Job.status, func.count()).group_by(Job.status)).all()
     return {"sources": sorted((s for s in sources if s), key=lambda s: (s.lower(), s)),
             "statuses": {status: n for status, n in counts}}
+
+
+@router.get("/jobs/activity")
+def activity(request: Request) -> dict:
+    """Applications and rejections per day for the last 60 days. A rejection with no recorded date is counted apart."""
+    end = request.app.state.today()
+    counts = {end - timedelta(days=n): {"applied": 0, "rejected": 0} for n in reversed(range(ACTIVITY_DAYS))}
+    undated = 0
+    with Session(request.app.state.engine) as session:
+        rows = session.exec(select(Job.status, Job.applied_at, Job.outcome_at).where(
+            or_(Job.applied_at.is_not(None), Job.status == "Rejected"))).all()
+    for status, applied_at, outcome_at in rows:
+        applied = utc_date(applied_at)
+        if applied in counts:
+            counts[applied]["applied"] += 1
+        if status != "Rejected":
+            continue
+        if outcome_at is None:
+            undated += 1
+        elif utc_date(outcome_at) in counts:
+            counts[utc_date(outcome_at)]["rejected"] += 1
+    return {"days": [{"date": d.isoformat(), **c} for d, c in counts.items()], "undated_rejections": undated}
 
 
 @router.get("/jobs/{job_id}")

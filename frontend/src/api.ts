@@ -656,6 +656,13 @@ export const listJobs = (params: JobListParams = {}) =>
 export const getJobFacets = () =>
   request<{ sources: string[]; statuses: Record<string, number> }>('/jobs/facets')
 
+export interface JobActivity {
+  days: { date: string; applied: number; rejected: number }[]
+  undated_rejections: number
+}
+
+export const getJobActivity = () => request<JobActivity>('/jobs/activity')
+
 export const getJob = (id: number) => request<JobDetail>(`/jobs/${id}`)
 
 export const deleteJob = (id: number) => request<void>(`/jobs/${id}`, { method: 'DELETE' })
