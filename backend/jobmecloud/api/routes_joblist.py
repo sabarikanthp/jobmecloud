@@ -39,6 +39,7 @@ def list_jobs(
     request: Request,
     status: Annotated[list[str] | None, Query()] = None,
     min_score: Annotated[int | None, Query(ge=0, le=100)] = None,
+    max_score: Annotated[int | None, Query(ge=0, le=100)] = None,
     q: str | None = None,
     source: str | None = None,
     from_: Annotated[date | None, Query(alias="from")] = None,
@@ -55,7 +56,7 @@ def list_jobs(
     direction = dir or ("asc" if sort == "employer" else "desc")
     with Session(request.app.state.engine) as session:
         total, rows = views.list_jobs(
-            session, status=status, min_score=min_score, q=q, source=source, from_=from_, to_=to_,
+            session, status=status, min_score=min_score, max_score=max_score, q=q, source=source, from_=from_, to_=to_,
             flag=flag, has_followup=has_followup, sort=sort, direction=direction, limit=limit,
             offset=offset, fields=fields, cf=_pairs(cf))
         return {"total": total, "rows": rows}

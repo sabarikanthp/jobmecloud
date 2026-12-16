@@ -280,7 +280,8 @@ h2 .overdue, h3 .overdue { color: var(--bad); font-weight: 600; }
 .filter-bar label { margin-bottom: 0; }
 /* Jobs filters: one row of label-above-input controls, wrapping only when the window is narrow. */
 .filter-row { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 12px; }
-.filter-row > label { flex: 1 1 150px; min-width: 0; margin-bottom: 0; }
+.filter-row > label { flex: 1 1 130px; min-width: 0; margin-bottom: 0; }
+.filter-row > label.score-filter { flex: 0 0 100px; white-space: nowrap; }
 .filter-row > button { flex: 0 0 auto; }
 /* Jobs quick view: a chart of applications and rejections per day, no taller than the filter card below it. */
 .activity-card { display: flex; gap: 8px; height: 103px; padding: 8px 16px; }

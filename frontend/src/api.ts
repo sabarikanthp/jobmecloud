@@ -621,6 +621,7 @@ export interface DashboardData {
 export interface JobListParams {
   status?: string[]
   min_score?: number
+  max_score?: number
   q?: string
   source?: string
   from?: string

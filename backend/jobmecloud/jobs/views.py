@@ -132,7 +132,7 @@ def list_jobs(session: Session, *, status: list[str] | None, min_score: int | No
               source: str | None, from_: date | None, to_: date | None, flag: str | None,
               has_followup: bool | None, sort: Sort | str, direction: Literal["asc", "desc"],
               limit: int, offset: int, fields: list[int] | None = None,
-              cf: list[tuple[int, str]] | None = None) -> tuple[int, list[dict]]:
+              cf: list[tuple[int, str]] | None = None, max_score: int | None = None) -> tuple[int, list[dict]]:
     filters = []
     known = {f.id for f in session.exec(select(CustomField))} if cf else set()
     for field_id, value in cf or []:
@@ -144,6 +144,8 @@ def list_jobs(session: Session, *, status: list[str] | None, min_score: int | No
         filters.append(Job.status.in_(status))
     if min_score is not None:
         filters.append(Job.match_score >= min_score)
+    if max_score is not None:
+        filters.append(Job.match_score <= max_score)
     needle = (q or "").strip()
     if needle:
         pattern = _like(needle)
