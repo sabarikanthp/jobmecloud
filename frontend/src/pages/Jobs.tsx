@@ -48,6 +48,9 @@ interface Filters {
   from: string
   to: string
   followup: 'any' | 'yes' | 'no'
+  /** Match % bounds, both inclusive, as typed: '' or a whole number from 0 to 100. */
+  scoreMin: string
+  scoreMax: string
   /** Custom choice filters: field id (as text) to the chosen value. */
   cf: Record<string, string>
   sort: SortKey
@@ -61,9 +64,16 @@ const DEFAULTS: Filters = {
   from: '',
   to: '',
   followup: 'any',
+  scoreMin: '',
+  scoreMax: '',
   cf: {},
   sort: 'first_seen',
   dir: 'desc',
+}
+
+function score(v: unknown): string {
+  const digits = typeof v === 'string' ? v.replace(/\D/g, '') : ''
+  return digits && String(Math.min(100, Number(digits)))
 }
 
 function loadFilters(): Filters {
@@ -97,6 +107,8 @@ function loadFilters(): Filters {
         from: date(o.from),
         to: date(o.to),
         followup: followups.find((x) => x === o.followup) ?? DEFAULTS.followup,
+        scoreMin: score(o.scoreMin),
+        scoreMax: score(o.scoreMax),
         cf,
         sort: field ?? sorts.find((x) => x === o.sort) ?? DEFAULTS.sort,
         dir: o.dir === 'asc' || o.dir === 'desc' ? o.dir : DEFAULTS.dir,
@@ -123,6 +135,8 @@ function toParams(f: Filters, offset: number, fieldIds: number[], cf: Record<str
     source: f.source || undefined,
     from: f.from || undefined,
     to: f.to || undefined,
+    min_score: f.scoreMin ? Number(f.scoreMin) : undefined,
+    max_score: f.scoreMax ? Number(f.scoreMax) : undefined,
     has_followup: f.followup === 'any' ? undefined : f.followup === 'yes',
     fields: fieldIds.length > 0 ? fieldIds : undefined,
     cf: Object.entries(cf).map(([id, v]) => `${id}:${v}`),
@@ -141,6 +155,8 @@ function isFiltered(f: Filters): boolean {
     f.from !== '' ||
     f.to !== '' ||
     f.followup !== 'any' ||
+    f.scoreMin !== '' ||
+    f.scoreMax !== '' ||
     Object.keys(f.cf).length > 0
   )
 }
@@ -392,6 +408,26 @@ function JobsTab() {
                 </option>
               ))}
             </select>
+          </label>
+          <label className="score-filter">
+            Min match %
+            <input
+              type="text"
+              inputMode="numeric"
+              aria-label="Min match %"
+              value={f.scoreMin}
+              onChange={(e) => update({ scoreMin: score(e.target.value) })}
+            />
+          </label>
+          <label className="score-filter">
+            Max match %
+            <input
+              type="text"
+              inputMode="numeric"
+              aria-label="Max match %"
+              value={f.scoreMax}
+              onChange={(e) => update({ scoreMax: score(e.target.value) })}
+            />
           </label>
           <label>
             Found from

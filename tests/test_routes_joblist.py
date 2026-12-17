@@ -58,6 +58,8 @@ def test_filters(client, five):
     assert set(ids_of(client, "?status=Applied")) == {f["b"], f["e"]}
     assert set(ids_of(client, "?status=Applied&status=New")) == {f["a"], f["b"], f["e"]}
     assert set(ids_of(client, "?min_score=80")) == {f["a"], f["e"]}
+    assert set(ids_of(client, "?max_score=70")) == {f["b"], f["d"]}  # inclusive; an unscored job never matches
+    assert set(ids_of(client, "?min_score=70&max_score=80")) == {f["b"], f["e"]}
     assert set(ids_of(client, "?q=ANALYST")) == {f["b"], f["d"]}
     assert set(ids_of(client, "?q=contoso")) == {f["b"]}
     assert set(ids_of(client, "?source=jobs.lever.co")) == {f["c"], f["e"]}
@@ -98,7 +100,7 @@ def test_paging(client, five):
     assert client.get("/api/jobs?limit=201").status_code == 422
 
 
-@pytest.mark.parametrize("qs", ["sort=bogus", "dir=up", "from=nope", "to=2026-13-01", "min_score=101"])
+@pytest.mark.parametrize("qs", ["sort=bogus", "dir=up", "from=nope", "to=2026-13-01", "min_score=101", "max_score=-1"])
 def test_bad_params_422(client, five, qs):
     assert client.get("/api/jobs?" + qs).status_code == 422
 
