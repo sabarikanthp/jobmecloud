@@ -1,12 +1,14 @@
 # Deploy JobMeCloud
 
+Not comfortable with a terminal? Open this project in Claude Code and type `/jobme-setup`: it walks you through these steps one at a time. After the site works, `/jobme-features` sets up what is inside it.
+
 This guide takes you from nothing to a working site in your own AWS account. It assumes you are comfortable copying commands into a terminal, but not that you know AWS. Plan about an hour the first time. Most of it is waiting for AWS.
 
 If anything goes wrong, see [troubleshooting.md](troubleshooting.md). If you ever lose your password or phone, see [account-recovery.md](account-recovery.md). For what this costs, see [costs.md](costs.md).
 
 ## 1. Create an AWS account
 
-1. Go to <https://aws.amazon.com/> and choose **Create an AWS account**. You need an email address, a payment card and a phone that can receive a verification code. Pick the free **Basic support** plan.
+1. Go to <https://aws.amazon.com/> and choose **Create an AWS account**. You need an email address, a payment card and a phone that can receive a verification code. Pick the free **Basic support** plan. If you are asked to choose between a Free and a Paid account plan, choose **Paid**: a Free plan account closes after six months, and enabling IAM Identity Center (step 3) upgrades it anyway.
 2. Sign in once as the **root user** (the email and password you just created) and turn on **two-step verification** for it: top-right account menu, **Security credentials**, **Multi-factor authentication**. Then stop using the root user. It can do everything, including close the account, so it should be locked away. Everything below uses a normal admin user instead.
 
 ## 2. Set a billing alert

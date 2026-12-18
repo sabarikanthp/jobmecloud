@@ -8,7 +8,11 @@ import pytest
 ROOT = Path(__file__).resolve().parents[1]
 GUIDES = ["deploy", "costs", "security", "operations", "account-recovery", "troubleshooting"]
 AGENT_PROMPT = ROOT / "docs" / "prompts" / "deploy-with-an-agent.md"
-DOC_FILES = [ROOT / "README.md", ROOT / "CONTRIBUTING.md", AGENT_PROMPT, *(ROOT / "docs" / f"{g}.md" for g in GUIDES)]
+SKILLS = ROOT / ".claude" / "skills"
+SKILL_NAMES = ["jobme-setup", "jobme-features"]
+SKILL_FILES = sorted(SKILLS.glob("jobme-*/*.md"))
+DOC_FILES = [ROOT / "README.md", ROOT / "CONTRIBUTING.md", AGENT_PROMPT, *(ROOT / "docs" / f"{g}.md" for g in GUIDES),
+             ROOT / "docs" / "using-jobme.md", *SKILL_FILES]
 
 
 def text(path: Path) -> str:
@@ -160,3 +164,30 @@ def test_cdk_is_run_directly_and_finds_the_python_app_through_uv():
     assert json.loads(text(ROOT / "cdk.json"))["app"].startswith("uv run python")
     for path in DOC_FILES:
         assert "uv run cdk" not in text(path), f"{path.name} still says 'uv run cdk'"
+
+
+@pytest.mark.parametrize("name", SKILL_NAMES)
+def test_skill_is_discoverable(name):
+    """Claude Code finds a project skill by its folder and reads the frontmatter to decide when to use it."""
+    body = text(SKILLS / name / "SKILL.md")
+    front = body.split("---")[1]
+    assert body.startswith("---")
+    assert f"name: {name}\n" in front
+    assert "description: Use when" in front
+
+
+@pytest.mark.parametrize("name", SKILL_NAMES)
+def test_skill_keeps_secrets_out_of_chat(name):
+    assert "never ask them to paste a password" in text(SKILLS / name / "SKILL.md").lower()
+
+
+@pytest.mark.parametrize("name", SKILL_NAMES)
+def test_readme_tells_a_new_user_about_each_skill(name):
+    assert f"/{name}" in text(ROOT / "README.md")
+
+
+def test_setup_progress_file_is_never_committed():
+    """It holds the owner's email, domain and deploy command."""
+    assert ".jobme-progress.md" in text(ROOT / ".gitignore").split()
+    for name in SKILL_NAMES:
+        assert ".jobme-progress.md" in text(SKILLS / name / "SKILL.md")
