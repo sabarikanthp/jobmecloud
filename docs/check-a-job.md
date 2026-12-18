@@ -21,6 +21,14 @@ JobMeCloud reads the job and saves it straight away as a **New** job, so nothing
 - **Skip** (with a reason and a note), **Rejected**, or **Leave it for now**, which keeps the job as New.
 - Once a job is applied, you can **make a resume and cover letter** for it. This never happens by itself; you press the button.
 
+## How the fit is judged
+
+Against your resume, what you are looking for, and the facts under **Settings, About you, What the fit score should know about you**. Requirements the posting marks as required decide the score; nice-to-haves change it only slightly.
+
+## Without saving the job
+
+A connected chat (Claude or ChatGPT) can judge a posting without adding it to your tracker: ask it to preview the fit ([claude-desktop.md](claude-desktop.md)).
+
 ## What gets recorded
 
 The job's details and fit score are saved on the job. Its history records that you added it with AI (naming the model), the fit check (model and cost, for example "about $0.01"), and every decision you make afterwards.
@@ -49,4 +57,4 @@ Problems? See [troubleshooting.md](troubleshooting.md#checking-a-job).
 
 ## A job that could not be read
 
-If JobMeCloud could not open a job's page, the job has no fit. Open it, find **Fit**, paste the job description, and press **Re-evaluate**. The description is saved first (and its details, such as pay and location, are read to fill in blanks), then the fit is judged with the AI you pick. A failed judgment keeps your description so you can retry. **Re-evaluate** also works on any job, for a second opinion from a different AI.
+If JobMeCloud could not open a job's page, the job has no fit. Open it, find **Fit**, paste the job description or a link to it, and press **Re-evaluate**. A job with a link also has **Re-evaluate from job link**. The description is saved first (and its details, such as pay and location, are read to fill in blanks), then the fit is judged with the AI you pick. A failed judgment keeps your description so you can retry. **Re-evaluate** also works on any job, for a second opinion from a different AI.
