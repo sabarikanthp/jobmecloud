@@ -76,6 +76,7 @@ class Settings(BaseModel):
     setup_completed_steps: list[int] = []
     setup_skipped_steps: list[int] = []
     cover_letter_tone: Literal["formal", "warm", "direct"] = "warm"
+    auto_generate_docs: bool = True
 
     @field_validator("skip_reasons")
     @classmethod

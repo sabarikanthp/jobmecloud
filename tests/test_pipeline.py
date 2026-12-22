@@ -266,6 +266,15 @@ def test_run_no_docs_when_cap_is_zero(data_dir, engine):
     assert (run.matched, run.prepared, run.errors) == (2, 0, []) and p.replies == []
 
 
+def test_run_no_docs_when_auto_generate_is_off(data_dir, engine):
+    ready_profile(data_dir)
+    s = load_settings(data_dir); s.auto_generate_docs = False; save_settings(data_dir, s)
+    p = FakeProvider(replies=_two_matches())
+    run = run_jobscout(data_dir, engine, deps(p, page_counter=lambda d: 1), "manual", now=NOW)
+    assert (run.matched, run.prepared, run.errors) == (2, 0, []) and p.replies == []
+    assert len(p.calls) == 6                                             # no tailor calls
+
+
 def test_run_docs_stop_at_cost_cap(data_dir, engine):
     ready_profile(data_dir)
     s = load_settings(data_dir); s.caps.max_spend_per_run_usd = 0.07; s.prices = {"m": Price(input_per_mtok=1000, output_per_mtok=1000)}

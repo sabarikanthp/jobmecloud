@@ -160,3 +160,8 @@ def test_bad_skip_reasons_in_file_are_a_settings_error(data_dir):
     (data_dir / "settings.yaml").write_text("skip_reasons: ['Pay', 'pay']\n", encoding="utf-8")
     with pytest.raises(SettingsError, match="more than once"):
         load_settings(data_dir)
+
+
+def test_old_settings_file_without_auto_generate_docs_loads_as_on(data_dir):
+    (data_dir / "settings.yaml").write_text("match_cutoff: 70\n")
+    assert load_settings(data_dir).auto_generate_docs is True

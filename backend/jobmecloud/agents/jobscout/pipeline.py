@@ -554,6 +554,8 @@ def _host(url: str) -> str | None:
 
 
 def _prepare_docs(ctx: _Context) -> None:
+    if not ctx.settings.auto_generate_docs:
+        return
     if default_entry(ctx.data_dir) is None:
         # No resume uploaded yet: documents are an optional step, so skip without an error.
         return
