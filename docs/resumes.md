@@ -30,6 +30,8 @@ After writing, JobMe lists what the job asks for that your documents do not show
 | You pick **Best match (automatic)**, or the documents are made automatically after a run | The closest resume if every resume has a profile (below), otherwise your default |
 | You use **Use my resume as-is** | That resume's file is copied unchanged and nothing is rewritten |
 
+To stop documents being made automatically after a run, untick **Write resume and cover letter automatically after a search** in **Settings > Documents**. You can still press **Make docs** on any job.
+
 ### Automatic matching and profiles
 
 For automatic matching JobMe needs a short **profile** of each resume (the roles it targets, seniority, industries, skills). Press **Build context** in the resume section to write them. It costs a cent or two per resume, and only resumes that are new or changed are done again.
