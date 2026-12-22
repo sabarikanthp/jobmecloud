@@ -2,6 +2,8 @@
 
 You can deploy JobMeCloud by talking to an AI coding assistant (Claude Code, or any assistant that can run commands in your terminal) instead of following [../deploy.md](../deploy.md) by hand. The assistant does the typing and checking. You do the few things only a person can do: create the AWS account, approve sign-ins, and click links in emails.
 
+**Using Claude Code?** You do not need this prompt: type `/jobme-setup` in this folder. The prompt below is for other assistants.
+
 ## How to use it
 
 1. Install an AI coding assistant that can run commands on your computer (for example [Claude Code](https://claude.com/claude-code)).
